@@ -1,0 +1,26 @@
+# dependencies
+node_modules/
+
+# environment / secrets (never commit these)
+.env
+.env.*
+!.env.example
+
+# build output
+dist/
+build/
+
+# logs
+*.log
+npm-debug.log*
+
+# local databases (payment mock SQLite)
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+payment-mock/data/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

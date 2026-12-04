@@ -1,0 +1,24 @@
+{
+  "name": "dealdrop-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DealDrop API and worker (two processes, one shared codebase)",
+  "main": "src/server.js",
+  "scripts": {
+    "start:api": "node src/server.js",
+    "start:worker": "node src/worker/index.js",
+    "dev:api": "node --watch src/server.js",
+    "dev:worker": "node --watch src/worker/index.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "bullmq": "^5.34.0",
+    "express": "^5.1.0",
+    "ioredis": "^5.4.1",
+    "pg": "^8.13.1",
+    "pg-hstore": "^2.3.4",
+    "pino": "^9.5.0",
+    "pino-http": "^10.3.0",
+    "sequelize": "^6.37.5"
+  }
+}
