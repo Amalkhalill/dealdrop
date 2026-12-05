@@ -9,6 +9,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // Reads the session cookie, checks it in PostgreSQL, and sets req.user.
 // Any problem gives the same 401, so attackers learn nothing about why.
 async function authenticate(req, res, next) {
+  if (req.user) return next(); // already authenticated earlier in this request (e.g. router-level)
   const sessionId = req.cookies && req.cookies[env.sessionCookieName];
   if (typeof sessionId !== 'string' || !UUID_RE.test(sessionId)) {
     throw new AppError(401, 'UNAUTHENTICATED', 'Please log in');
@@ -17,7 +18,7 @@ async function authenticate(req, res, next) {
   if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'Please log in');
   req.user = user;
   req.sessionId = sessionId;
-  next();
+  return next();
 }
 
 module.exports = { authenticate };

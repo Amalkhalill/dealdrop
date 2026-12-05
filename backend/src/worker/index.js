@@ -7,21 +7,27 @@ const logger = require('../config/logger');
 const { sequelize, connectWithRetry } = require('../db/sequelize');
 const { createRedis } = require('../db/redis');
 const { runDealTransitions } = require('./jobs/dealTransitions');
+const { runHoldExpiry } = require('./jobs/holdExpiry');
 
 const QUEUE_NAME = 'dealdrop-sweeps';
 
-// Every repeating job is a "sweep over database state". Batch 7 adds hold expiry and
-// payment reconciliation here.
+// Every repeating job is a "sweep over database state". Batch 7 adds payment reconciliation.
 const handlers = {
   'deal-transitions': runDealTransitions,
+  'hold-expiry': runHoldExpiry,
 };
 
 const SCHEDULES = [
   { id: 'deal-transitions', every: 1000 },
+  { id: 'hold-expiry', every: 5000 },
 ];
 
 // Schedulers from earlier batches that must be removed (Redis keeps them between restarts).
 const REMOVED_SCHEDULER_IDS = ['heartbeat'];
+
+// The sweeps are independent and safe to overlap (atomic UPDATEs, SKIP LOCKED), so a slow
+// hold-expiry run can never delay the deal go-live sweep.
+const CONCURRENCY = 3;
 
 async function processJob(job) {
   const handler = handlers[job.name];
@@ -48,7 +54,7 @@ async function main() {
   await connectWithRetry();
 
   const queue = new Queue(QUEUE_NAME, { connection: createRedis() });
-  const worker = new Worker(QUEUE_NAME, processJob, { connection: createRedis(), concurrency: 1 });
+  const worker = new Worker(QUEUE_NAME, processJob, { connection: createRedis(), concurrency: CONCURRENCY });
   worker.on('failed', (job, err) => logger.error({ jobName: job && job.name, err: err.message }, 'job failed'));
   worker.on('error', (err) => logger.error({ err: err.message }, 'worker error'));
   await registerSchedulers(queue);
