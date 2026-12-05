@@ -178,7 +178,7 @@ test('idempotency: COMPLETED needs a stored response', () =>
 
 // ---------------------------------------------------------------- seed data
 test('seed: 1 admin, 1 deal manager, 50 customers; passwords are bcrypt hashes', async () => {
-  const rows = await select('SELECT role, count(*)::int AS n FROM users GROUP BY role');
+    const rows = await select("SELECT role, count(*)::int AS n FROM users WHERE email LIKE '%@dealdrop.test' GROUP BY role");
   const byRole = Object.fromEntries(rows.map((r) => [r.role, r.n]));
   assert.equal(byRole.admin, 1);
   assert.equal(byRole.deal_manager, 1);

@@ -4,6 +4,7 @@ const env = require('./config/env');
 const logger = require('./config/logger');
 const { sequelize, connectWithRetry } = require('./db/sequelize');
 const { createApp, healthRedis } = require('./app');
+const { closeRateLimiter } = require('./services/rateLimiter');
 
 async function main() {
   await connectWithRetry();
@@ -18,6 +19,7 @@ async function main() {
     server.close(async () => {
       await sequelize.close();
       healthRedis.disconnect();
+      await closeRateLimiter();
       process.exit(0);
     });
     setTimeout(() => process.exit(1), 10000).unref();

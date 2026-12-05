@@ -38,8 +38,10 @@ const env = Object.freeze({
 
   redisUrl: required('REDIS_URL'),
 
+  sessionCookieName: process.env.SESSION_COOKIE_NAME || 'dealdrop_session',
   sessionCookieSecure: bool('SESSION_COOKIE_SECURE', false),
   sessionTtlHours: int('SESSION_TTL_HOURS', 24),
+  bcryptCost: int('BCRYPT_COST', 10),
   loginRateLimitMax: int('LOGIN_RATE_LIMIT_MAX', 10),
   loginRateLimitWindowSeconds: int('LOGIN_RATE_LIMIT_WINDOW_SECONDS', 60),
 
