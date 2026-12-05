@@ -8,10 +8,18 @@
     "start:api": "node src/server.js",
     "start:worker": "node src/worker/index.js",
     "dev:api": "node --watch src/server.js",
-    "dev:worker": "node --watch src/worker/index.js"
+    "dev:worker": "node --watch src/worker/index.js",
+    "db:migrate": "sequelize-cli db:migrate",
+    "db:migrate:undo:all": "sequelize-cli db:migrate:undo:all",
+    "db:seed": "sequelize-cli db:seed:all",
+    "db:seed:undo:all": "sequelize-cli db:seed:undo:all",
+    "test": "node --test --test-concurrency=1"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
+    "bcrypt": "^6.0.0",
     "bullmq": "^5.34.0",
     "express": "^5.1.0",
     "ioredis": "^5.4.1",
@@ -19,6 +27,7 @@
     "pg-hstore": "^2.3.4",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
-    "sequelize": "^6.37.5"
+    "sequelize": "^6.37.5",
+    "sequelize-cli": "^6.6.2"
   }
 }

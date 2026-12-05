@@ -51,7 +51,9 @@ services:
     env_file: .env
     environment:
       SERVICE_NAME: api
-    command: ["node", "src/server.js"]
+    # Order matters: migrate (create tables) -> seed (demo data) -> start the API.
+    # "exec" makes node PID 1 so docker stop reaches it directly.
+    command: ["sh", "-c", "npm run db:migrate && npm run db:seed && exec node src/server.js"]
     ports:
       - "4000:4000"
     depends_on:
@@ -64,6 +66,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+      start_period: 40s
     restart: unless-stopped
 
   worker:
@@ -78,6 +81,8 @@ services:
       redis:
         condition: service_healthy
       payment-mock:
+        condition: service_healthy
+      api:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
