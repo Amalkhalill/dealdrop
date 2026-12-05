@@ -6,30 +6,42 @@ const env = require('../config/env');
 const logger = require('../config/logger');
 const { sequelize, connectWithRetry } = require('../db/sequelize');
 const { createRedis } = require('../db/redis');
+const { runDealTransitions } = require('./jobs/dealTransitions');
 
 const QUEUE_NAME = 'dealdrop-sweeps';
 
-// Each job "name" will become one sweep over database state (Batch 4 and 7).
-// "heartbeat" is a real BullMQ repeatable job whose only purpose is to prove that
-// Redis + BullMQ + the worker process work together. It is REMOVED in Batch 4.
+// Every repeating job is a "sweep over database state". Batch 7 adds hold expiry and
+// payment reconciliation here.
+const handlers = {
+  'deal-transitions': runDealTransitions,
+};
+
+const SCHEDULES = [
+  { id: 'deal-transitions', every: 1000 },
+];
+
+// Schedulers from earlier batches that must be removed (Redis keeps them between restarts).
+const REMOVED_SCHEDULER_IDS = ['heartbeat'];
+
 async function processJob(job) {
-  switch (job.name) {
-    case 'heartbeat':
-      logger.info({ jobId: job.id }, 'worker heartbeat (BullMQ is running)');
-      return { ok: true };
-    default:
-      throw new Error(`Unknown job name: ${job.name}`);
-  }
+  const handler = handlers[job.name];
+  if (!handler) throw new Error(`Unknown job name: ${job.name}`);
+  return handler(job);
 }
 
-// upsertJobScheduler is idempotent: running it at every startup (re)creates the
-// repeating schedules, so even if Redis lost its data the worker restores them.
+// upsertJobScheduler is idempotent: running it at every startup (re)creates the repeating
+// schedules, so even if Redis lost its data the worker restores them.
 async function registerSchedulers(queue) {
-  await queue.upsertJobScheduler(
-    'heartbeat',
-    { every: 5000 },
-    { name: 'heartbeat', opts: { removeOnComplete: 10, removeOnFail: 50 } },
-  );
+  for (const id of REMOVED_SCHEDULER_IDS) {
+    await queue.removeJobScheduler(id);
+  }
+  for (const schedule of SCHEDULES) {
+    await queue.upsertJobScheduler(
+      schedule.id,
+      { every: schedule.every },
+      { name: schedule.id, opts: { removeOnComplete: 5, removeOnFail: 50 } },
+    );
+  }
 }
 
 async function main() {
@@ -40,7 +52,7 @@ async function main() {
   worker.on('failed', (job, err) => logger.error({ jobName: job && job.name, err: err.message }, 'job failed'));
   worker.on('error', (err) => logger.error({ err: err.message }, 'worker error'));
   await registerSchedulers(queue);
-  logger.info({ queue: QUEUE_NAME }, 'DealDrop worker started');
+  logger.info({ queue: QUEUE_NAME, schedules: SCHEDULES.map((s) => s.id) }, 'DealDrop worker started');
 
   // Tiny HTTP server only so Docker can health-check the worker.
   const healthRedis = createRedis({ maxRetriesPerRequest: 1, enableOfflineQueue: false });

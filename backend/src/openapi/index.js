@@ -4,6 +4,7 @@ const env = require('../config/env');
 const common = require('./common');
 const auth = require('./auth');
 const users = require('./users');
+const deals = require('./deals');
 
 // The OpenAPI document. Every batch that adds endpoints adds a file here and lists it below.
 const spec = {
@@ -20,10 +21,11 @@ const spec = {
     { name: 'Ops' },
     { name: 'Auth' },
     { name: 'Users' },
+    { name: 'Deals' },
   ],
   components: {
     securitySchemes: { cookieAuth: { type: 'apiKey', in: 'cookie', name: env.sessionCookieName } },
-    schemas: common.schemas,
+    schemas: { ...common.schemas, ...deals.schemas },
     responses: common.responses,
   },
   paths: {
@@ -39,6 +41,7 @@ const spec = {
     },
     ...auth.paths,
     ...users.paths,
+    ...deals.paths,
   },
 };
 
