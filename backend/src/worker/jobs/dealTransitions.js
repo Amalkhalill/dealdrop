@@ -3,6 +3,7 @@
 const { QueryTypes } = require('sequelize');
 const logger = require('../../config/logger');
 const { sequelize } = require('../../db/sequelize');
+const waitlist = require('../../../sql/waitlist.sql');
 
 // Runs every second. It is a SWEEP over database state, not a timer per deal, so work missed
 // while the worker was down is picked up on the first run after it restarts.
@@ -30,6 +31,12 @@ async function runDealTransitions() {
       RETURNING id`,
     { type: QueryTypes.SELECT },
   );
+
+  // Nobody keeps waiting for a deal that has ended (staff ended it, or its end time passed).
+  // Customers who already hold an OFFER keep it until it runs out; it cannot be accepted any more
+  // (the deal is over) and its unit is simply released.
+  const closedWaiting = await waitlist.closeWaitingOfEndedDeals();
+  if (closedWaiting.length > 0) logger.info({ entryIds: closedWaiting.map((r) => r.id) }, 'waitlist entries closed: deal ended');
 
   if (wentLive.length > 0) logger.info({ dealIds: wentLive.map((r) => r.id) }, 'deals went live');
   if (ended.length > 0) logger.info({ dealIds: ended.map((r) => r.id) }, 'deals ended');

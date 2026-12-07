@@ -5,12 +5,14 @@ const AppError = require('../errors/AppError');
 const logger = require('../config/logger');
 const { sequelize, Deal, Reservation, ReservationEvent, Payment, User } = require('../models');
 const { assertCan } = require('../policies');
-const { RESERVATION_STATUS: R, LEDGER_TYPE, ACTOR_TYPE, ROLES } = require('../domain/constants');
+const { RESERVATION_STATUS: R, LEDGER_TYPE, ACTOR_TYPE, ROLES, WAITLIST_STATUS } = require('../domain/constants');
 const { assertReservationTransition } = require('../domain/reservationStateMachine');
 const { hashRequest } = require('../domain/idempotency');
 const { withRetry } = require('../db/retry');
 const { databaseNow } = require('../db/clock');
 const stock = require('../../sql/stock.sql');
+const waitlist = require('../../sql/waitlist.sql');
+const { handOverReleasedUnits } = require('./waitlistHandoff');
 const idempotency = require('./idempotencyService');
 
 const RESERVE_ENDPOINT = 'POST /deals/:id/reservations';
@@ -101,9 +103,18 @@ async function reserve(user, dealId, quantity, idempotencyKey) {
 }
 
 // ---------------------------------------------------------------- release (shared)
-// Used by cancel and by expiry (and by the shared payment-result function for "declined after expiry" / "abandoned").
+// Used by cancel, by expiry, by the shared payment-result function ("declined after expiry" /
+// "abandoned") and by declining / missing a waitlist offer.
 // The caller already holds the reservation row lock. Everything below happens in the caller's
-// transaction, so reservation status, event, deal counters and ledger commit together or not at all.
+// transaction, so reservation status, event, deal counters, waitlist and ledger commit together or not at all.
+//
+// Lock order (always the same): reservation (caller) -> deal row (exclusive) -> waitlist entries.
+// The deal row is locked BEFORE the waitlist is read. A join holds a shared lock on the same row, so
+// a customer who is joining right now is either already in the queue when we read it, or has to wait
+// until we are done and then sees the new state of the deal. Nobody is missed.
+//
+// The released units are offered to the waitlist first (see waitlistHandoff.js); only units nobody
+// is waiting for go back to public stock (and a SOLD_OUT deal becomes LIVE again).
 async function releaseHold(transaction, reservation, { toStatus, entryType, reason, actorType, actorId }) {
   assertReservationTransition(reservation.status, toStatus);
 
@@ -112,8 +123,13 @@ async function releaseHold(transaction, reservation, { toStatus, entryType, reas
 
   await stock.insertEvent(transaction, { reservationId: reservation.id, from: reservation.status, to: toStatus, reason });
 
-  const deal = await stock.releaseStock(transaction, reservation.deal_id, reservation.quantity);
-  if (!deal) throw new Error(`Stock invariant violated while releasing reservation ${reservation.id}`);
+  const deal = await waitlist.lockDealForUpdate(transaction, reservation.deal_id);
+  if (!deal) throw new Error(`Deal ${reservation.deal_id} not found while releasing reservation ${reservation.id}`);
+
+  // A declined or missed offer ends the customer's turn: they leave the queue (they may join again, at the end).
+  if (reservation.status === R.OFFERED) {
+    await waitlist.resolveByOffer(transaction, reservation.id, WAITLIST_STATUS.MISSED);
+  }
 
   await stock.insertLedger(transaction, {
     dealId: reservation.deal_id,
@@ -126,6 +142,13 @@ async function releaseHold(transaction, reservation, { toStatus, entryType, reas
     actorType,
     reason,
   });
+
+  const handedOver = await handOverReleasedUnits(transaction, deal, reservation.quantity);
+  const toPublic = reservation.quantity - handedOver;
+  if (toPublic > 0) {
+    const released = await stock.releaseStock(transaction, reservation.deal_id, toPublic);
+    if (!released) throw new Error(`Stock invariant violated while releasing reservation ${reservation.id}`);
+  }
   return updated;
 }
 
@@ -149,19 +172,19 @@ async function cancelReservation(user, reservationId) {
 }
 
 // ---------------------------------------------------------------- expiry (called by the worker)
-// One reservation per transaction, with SKIP LOCKED: parallel workers (or a customer pressing
+// Expired holds AND expired waitlist offers. One reservation per transaction, with SKIP LOCKED: parallel workers (or a customer pressing
 // Cancel at the same instant) never release the same units twice.
 async function expireOneDueHold() {
   return withRetry(() => sequelize.transaction(async (transaction) => {
     const hold = await stock.lockNextDueHold(transaction);
     if (!hold) return null;
     // Re-checked after the lock (PostgreSQL also re-evaluates the WHERE on the locked row).
-    if (hold.status !== R.ACTIVE_HOLD) return { id: hold.id, skipped: true };
+    if (hold.status !== R.ACTIVE_HOLD && hold.status !== R.OFFERED) return { id: hold.id, skipped: true };
 
     await releaseHold(transaction, hold, {
       toStatus: R.EXPIRED,
       entryType: LEDGER_TYPE.EXPIRE,
-      reason: 'Hold expired',
+      reason: hold.status === R.OFFERED ? 'Waitlist offer expired' : 'Hold expired',
       actorType: ACTOR_TYPE.SYSTEM,
       actorId: null,
     });

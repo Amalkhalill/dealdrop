@@ -66,6 +66,18 @@ function actOnOwnHold(user, reservation, verb) {
   return allow();
 }
 
+// Accept or decline a waitlist offer: customers only, their own offer only (someone else's looks
+// non-existent), and only while it is still OFFERED.
+function respondToOffer(user, reservation) {
+  if (!isCustomer(user)) return deny403('Only customers can respond to a waitlist offer');
+  if (reservation.user_id !== user.id) return deny404('Reservation');
+  if (reservation.status === RESERVATION_STATUS.OFFERED) return allow();
+  if (reservation.status === RESERVATION_STATUS.EXPIRED) {
+    return { allowed: false, status: 409, code: 'OFFER_EXPIRED', message: 'This offer has expired' };
+  }
+  return denyState('This reservation is not an open waitlist offer');
+}
+
 // Join / leave the waitlist: customers only, and they must be able to see the deal (a Draft does not exist for them).
 function joinOrLeaveWaitlist(user, deal, verb) {
   if (!isCustomer(user)) return deny403(`Only customers can ${verb} a waitlist`);
@@ -102,6 +114,9 @@ const rules = {
   'reservations:view': viewReservation,
   'reservations:cancel': (user, reservation) => actOnOwnHold(user, reservation, 'cancel'),
   'reservations:pay': (user, reservation) => actOnOwnHold(user, reservation, 'pay for'),
+
+  // accept / decline a waitlist offer (resource: the reservation)
+  'offers:respond': respondToOffer,
 
   // waitlist (resource: the deal)
   'waitlist:join': (user, deal) => joinOrLeaveWaitlist(user, deal, 'join'),

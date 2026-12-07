@@ -1,7 +1,7 @@
 'use strict';
 
 // Batch 13 test: join / leave / view the waitlist over real HTTP and a real PostgreSQL.
-// (Offers, accept, decline and expiry arrive in Batch 14.) Test deals are titled "WTEST-DEAL ...".
+// (Offers, accept, decline and expiry are tested in waitlistOffers.test.js.) Test deals are titled "WTEST-DEAL ...".
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -302,10 +302,8 @@ test('concurrency: 10 different customers joining at once get 10 entries and the
   assert.deepEqual(positions.sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });
 
-test('join vs release: once a unit has been released the deal is LIVE again, so joining is refused (STOCK_AVAILABLE)', async () => {
+test('join vs release: with NO waiter the released unit becomes public, so joining is refused (STOCK_AVAILABLE)', async () => {
   const deal = await soldOutDeal();
-  assert.equal((await join(c[3], deal.id)).status, 201);
-
   const hold = (await select("SELECT id FROM reservations WHERE deal_id = :id AND status = 'ACTIVE_HOLD' ORDER BY id LIMIT 1", { id: deal.id }))[0];
   assert.equal((await api('POST', `/reservations/${hold.id}/cancel`, { cookie: c[1] })).status, 200);
   assert.equal((await FX.getDeal(deal.id)).status, 'LIVE');
@@ -313,6 +311,22 @@ test('join vs release: once a unit has been released the deal is LIVE again, so 
   const late = await join(c[4], deal.id);
   assert.equal(late.status, 409);
   assert.equal(late.body.error.code, 'STOCK_AVAILABLE');
+});
+
+// Batch 14 changed this on purpose: a unit released while someone waits is OFFERED to that person
+// (not made public), so the deal stays SOLD_OUT and a new customer may still join the queue.
+test('join vs release: with a waiter the released unit is offered to them, the deal stays SOLD_OUT, and a later join is accepted', async () => {
+  const deal = await soldOutDeal();
+  assert.equal((await join(c[3], deal.id)).status, 201);
+
+  const hold = (await select("SELECT id FROM reservations WHERE deal_id = :id AND status = 'ACTIVE_HOLD' ORDER BY id LIMIT 1", { id: deal.id }))[0];
+  assert.equal((await api('POST', `/reservations/${hold.id}/cancel`, { cookie: c[1] })).status, 200);
+  assert.equal((await FX.getDeal(deal.id)).status, 'SOLD_OUT');
+  assert.equal((await rows(deal.id))[0].status, 'OFFERED');
+
+  const late = await join(c[4], deal.id);
+  assert.equal(late.status, 201, JSON.stringify(late.body));
+  assert.equal(late.body.entry.position, 1, 'the offered customer has left the waiting line, so the newcomer is first');
 });
 
 // ------------------------------------------------------------------ the waitlist never touches stock
@@ -429,6 +443,8 @@ test('coordination: join and cancel racing 8 times never deadlock and always end
       assert.equal(joined.body.error.code, 'STOCK_AVAILABLE', `round ${round}`);
       assert.equal((await rows(deal.id)).length, 0, `round ${round}: a refused join leaves no entry`); // eslint-disable-line no-await-in-loop
     }
+    const left = (await FX.getDeal(deal.id)); // eslint-disable-line no-await-in-loop
+    if (left.available_stock > 0) assert.equal((await rows(deal.id)).filter((r) => r.status === 'WAITING').length, 0, `round ${round}: public stock but someone still waits`); // eslint-disable-line no-await-in-loop
     await FX.assertBalanced(c.admin, deal.id); // eslint-disable-line no-await-in-loop
   }
 });

@@ -68,12 +68,13 @@ const SQL = {
      WHERE r.id = $1::int
        FOR UPDATE OF r`,
 
-  // Next expired hold nobody else is working on. SKIP LOCKED: if another worker (or a customer
-  // pressing Cancel) holds the row, we simply move on to the next one instead of waiting.
+  // Next expired hold (or expired waitlist OFFER) nobody else is working on. SKIP LOCKED: if another
+  // worker (or a customer pressing Cancel / Accept) holds the row, we simply move on to the next one
+  // instead of waiting.
   lockNextDueHold: `
     SELECT id, deal_id, user_id, quantity, status, expires_at
       FROM reservations
-     WHERE status = 'ACTIVE_HOLD' AND expires_at <= clock_timestamp()
+     WHERE status IN ('ACTIVE_HOLD', 'OFFERED') AND expires_at <= clock_timestamp()
      ORDER BY expires_at, id
      LIMIT 1
        FOR UPDATE SKIP LOCKED`,

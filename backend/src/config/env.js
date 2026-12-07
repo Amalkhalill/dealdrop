@@ -50,6 +50,9 @@ const env = Object.freeze({
   paymentNotSubmittedGraceSeconds: int('PAYMENT_NOT_SUBMITTED_GRACE_SECONDS', 60),
   paymentMaxWaitMinutes: int('PAYMENT_MAX_WAIT_MINUTES', 30),
   apiAllowRandomPayments: bool('API_ALLOW_RANDOM_PAYMENTS', false),
+
+  // How long a waitlist customer has to take a released unit before it moves to the next person.
+  waitlistOfferMinutes: Math.max(1, int('WAITLIST_OFFER_MINUTES', 5)),
 });
 
 module.exports = env;

@@ -24,6 +24,7 @@ function toEntryView(row, position = null) {
     status: row.status,
     position: row.status === WAITLIST_STATUS.WAITING ? position : null,
     offer_reservation_id: row.offer_reservation_id,
+    offer_expires_at: row.offer_expires_at || null, // when the exclusive window of an OFFERED entry ends
     created_at: row.created_at,
     offered_at: row.offered_at,
     resolved_at: row.resolved_at,
@@ -145,6 +146,7 @@ async function getWaitlist(user, dealId) {
       status: r.status,
       position: r.position,
       offer_reservation_id: r.offer_reservation_id,
+      offer_expires_at: r.offer_expires_at || null,
       created_at: r.created_at,
       offered_at: r.offered_at,
       user: { id: r.user_id, name: r.user_name, email: r.user_email },

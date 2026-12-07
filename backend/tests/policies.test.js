@@ -143,6 +143,17 @@ test('waitlist:view - customer any visible deal, admin any deal, manager own dea
   expectDenied(otherManager, 'waitlist:view', deal('DRAFT'), 404, 'NOT_FOUND');
 });
 
+test('offers:respond - customers only, own offer only, and only while it is OFFERED', () => {
+  expectAllowed(customer, 'offers:respond', reservation('OFFERED'));
+  expectDenied(otherCustomer, 'offers:respond', reservation('OFFERED'), 404, 'NOT_FOUND'); // wrong owner: looks non-existent
+  expectDenied(admin, 'offers:respond', reservation('OFFERED'), 403, 'FORBIDDEN'); // wrong role
+  expectDenied(manager, 'offers:respond', reservation('OFFERED'), 403, 'FORBIDDEN');
+  expectDenied(customer, 'offers:respond', reservation('EXPIRED'), 409, 'OFFER_EXPIRED'); // the window has run out
+  for (const status of ['ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED']) {
+    expectDenied(customer, 'offers:respond', reservation(status), 409, 'INVALID_STATE'); // wrong state
+  }
+});
+
 test('list actions are open to every logged-in role (the query scopes the rows)', () => {
   for (const user of [admin, manager, customer]) {
     expectAllowed(user, 'deals:list');
@@ -163,7 +174,7 @@ test('every action in the rule table is covered by this file', () => {
   const covered = [
     'users:manage', 'deals:list', 'deals:view', 'deals:create', 'deals:edit', 'deals:schedule', 'deals:unschedule',
     'deals:end', 'deals:ledger', 'deals:analytics', 'reports:view', 'reservations:create', 'reservations:list',
-    'reservations:view', 'reservations:cancel', 'reservations:pay', 'waitlist:join', 'waitlist:leave', 'waitlist:view',
+    'reservations:view', 'reservations:cancel', 'reservations:pay', 'waitlist:join', 'waitlist:leave', 'waitlist:view', 'offers:respond',
   ];
   assert.deepEqual([...actions].sort(), [...covered].sort());
 });
