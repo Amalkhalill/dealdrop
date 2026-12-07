@@ -6,62 +6,18 @@ const env = require('../config/env');
 const logger = require('../config/logger');
 const { sequelize, connectWithRetry } = require('../db/sequelize');
 const { createRedis } = require('../db/redis');
-const { runDealTransitions } = require('./jobs/dealTransitions');
-const { runHoldExpiry } = require('./jobs/holdExpiry');
-const { runPaymentReconcile } = require('./jobs/paymentReconcile');
-
-const QUEUE_NAME = 'dealdrop-sweeps';
-
-// Every repeating job is a "sweep over database state". 
-const handlers = {
-  'deal-transitions': runDealTransitions,
-  'hold-expiry': runHoldExpiry,
-  'payment-reconcile': runPaymentReconcile,
-};
-
-const SCHEDULES = [
-  { id: 'deal-transitions', every: 1000 },
-  { id: 'hold-expiry', every: 5000 },
-  { id: 'payment-reconcile', every: 5000 },
-];
-
-// Schedulers from earlier batches that must be removed (Redis keeps them between restarts).
-const REMOVED_SCHEDULER_IDS = ['heartbeat'];
-
-// The sweeps are independent and safe to overlap (atomic UPDATEs, SKIP LOCKED), so a slow
-// hold-expiry run can never delay the deal go-live sweep.
-const CONCURRENCY = 3;
-
-async function processJob(job) {
-  const handler = handlers[job.name];
-  if (!handler) throw new Error(`Unknown job name: ${job.name}`);
-  return handler(job);
-}
-
-// upsertJobScheduler is idempotent: running it at every startup (re)creates the repeating
-// schedules, so even if Redis lost its data the worker restores them.
-async function registerSchedulers(queue) {
-  for (const id of REMOVED_SCHEDULER_IDS) {
-    await queue.removeJobScheduler(id);
-  }
-  for (const schedule of SCHEDULES) {
-    await queue.upsertJobScheduler(
-      schedule.id,
-      { every: schedule.every },
-      { name: schedule.id, opts: { removeOnComplete: 5, removeOnFail: 50 } },
-    );
-  }
-}
+const scheduler = require('./scheduler');
 
 async function main() {
   await connectWithRetry();
 
-  const queue = new Queue(QUEUE_NAME, { connection: createRedis() });
-  const worker = new Worker(QUEUE_NAME, processJob, { connection: createRedis(), concurrency: CONCURRENCY });
-  worker.on('failed', (job, err) => logger.error({ jobName: job && job.name, err: err.message }, 'job failed'));
+  const queue = new Queue(scheduler.QUEUE_NAME, { connection: createRedis() });
+  const worker = new Worker(scheduler.QUEUE_NAME, (job) => scheduler.processJob(job), scheduler.workerOptions(createRedis()));
+  worker.on('failed', (job, err) => logger.error({ jobName: job && job.name, attempt: job && job.attemptsMade, err: err.message }, 'job failed'));
+  worker.on('stalled', (jobId) => logger.warn({ jobId }, 'job stalled (a worker died mid-job); it will run again'));
   worker.on('error', (err) => logger.error({ err: err.message }, 'worker error'));
-  await registerSchedulers(queue);
-  logger.info({ queue: QUEUE_NAME, schedules: SCHEDULES.map((s) => s.id) }, 'DealDrop worker started');
+  await scheduler.registerSchedulers(queue);
+  logger.info({ queue: scheduler.QUEUE_NAME, schedules: scheduler.SCHEDULES.map((s) => s.id) }, 'DealDrop worker started');
 
   // Tiny HTTP server only so Docker can health-check the worker.
   const healthRedis = createRedis({ maxRetriesPerRequest: 1, enableOfflineQueue: false });
@@ -82,7 +38,7 @@ async function main() {
   async function shutdown(signal) {
     logger.info({ signal }, 'Shutting down worker');
     try {
-      await worker.close();
+      await worker.close(); // waits for the running sweeps to finish
       await queue.close();
       healthServer.close();
       healthRedis.disconnect();

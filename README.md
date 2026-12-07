@@ -91,6 +91,64 @@ Both pay and expiry lock the same reservation row, and the clock is PostgreSQL's
   work from PostgreSQL, so losing Redis loses no business data, and the worker re-registers its
   schedules at every start.
 
+## The worker (background jobs)
+
+The worker is a separate Node.js process (same `backend/` code, different command). It runs three
+repeating BullMQ jobs. Each one is a **sweep over database state**: it asks PostgreSQL "what is due
+right now?" and does it. Nothing is remembered in memory or Redis.
+
+| Job | Every | What it does |
+|---|---|---|
+| `deal-transitions` | 1 s | SCHEDULED -> LIVE at go-live time, LIVE/SOLD_OUT -> ENDED at end time |
+| `hold-expiry` | 5 s | ACTIVE_HOLD past `expires_at` -> EXPIRED, units back to stock |
+| `payment-reconcile` | 5 s | asks the payment provider about every PENDING payment and finishes it |
+
+How it survives problems:
+
+* **Worker crash / stopped worker:** work that became due meanwhile is still in PostgreSQL, so the
+  first sweep after the restart does it. A job that dies mid-way was inside a database transaction,
+  which PostgreSQL rolls back, so nothing is half-done. BullMQ also notices a job that stopped
+  reporting (30 s lock, checked every 15 s) and runs it again.
+* **Redis loses its data:** at every start the worker re-creates its three schedules with
+  `upsertJobScheduler` (idempotent). No business data lives in Redis.
+* **A sweep throws** (database restarting ...): BullMQ retries it up to 5 times, waiting 1, 2, 4, 8 s.
+* **Two workers at once:** `FOR UPDATE SKIP LOCKED` hands each expired hold / due payment to exactly
+  one of them, and every operation re-checks the state inside its transaction, so units are never
+  released twice and a reservation is never confirmed twice.
+* **Payment polling never holds a lock while talking to the provider:** a worker first claims a
+  payment (a short transaction that gives it a 30 s *lease*), then calls the provider with no
+  transaction open, then applies the result in a second short transaction. If the worker dies in
+  between, the lease runs out by itself and the payment is checked again.
+
+### Crash drill you can do by hand (PowerShell)
+
+```powershell
+docker compose stop worker                      # the "crash"
+$s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+Invoke-RestMethod -Method Post -Uri http://localhost:4000/auth/login -ContentType 'application/json' -Body '{"email":"customer01@dealdrop.test","password":"Customer@12345"}' -WebSession $s | Out-Null
+$deal = (Invoke-RestMethod -Uri 'http://localhost:4000/deals?status=LIVE' -WebSession $s).data[0]
+$r = Invoke-RestMethod -Method Post -Uri "http://localhost:4000/deals/$($deal.id)/reservations" -ContentType 'application/json' -Headers @{'Idempotency-Key'=[guid]::NewGuid().ToString()} -Body '{"quantity":1}' -WebSession $s
+$id = $r.reservation.id
+docker compose exec postgres psql -U dealdrop -d dealdrop -c "UPDATE reservations SET expires_at = now() - interval '1 minute' WHERE id = $id"
+Start-Sleep 12
+docker compose exec postgres psql -U dealdrop -d dealdrop -c "SELECT id, status FROM reservations WHERE id = $id"   # still ACTIVE_HOLD: nobody is sweeping
+docker compose start worker                     # the restart
+Start-Sleep 20
+docker compose exec postgres psql -U dealdrop -d dealdrop -c "SELECT id, status FROM reservations WHERE id = $id"   # EXPIRED
+docker compose exec postgres psql -U dealdrop -d dealdrop -c "SELECT entry_type FROM ledger_entries WHERE reservation_id = $id ORDER BY id"   # reserve, expire (once)
+```
+
 ## Known limitations (so far)
 * The permanently-unreachable-mock case needs a human (see decision 2).
 * The payment-mock is a test double: no authentication, no real card validation (Luhn is not checked).
+
+## Frontend (customer UI)
+
+React + Vite, no UI or router library. Open http://localhost:5173.
+
+- The browser calls `/api/...` on its own origin. The Vite server proxies it to the API (`VITE_API_PROXY_TARGET`), so the HttpOnly session cookie is first-party.
+- Countdowns use the API's `server_time`, not the browser clock, so a wrong laptop clock cannot show a wrong hold timer.
+- Every Reserve/Pay click carries an `Idempotency-Key`. The same key is re-sent only after a network error; a definitive answer creates a fresh key.
+- A `202` from Pay shows "Confirming your payment" and polls the reservation. It is never shown as a failure.
+- Frontend route guards only choose what to display. The API enforces all permissions.
+- Staff screens arrive in the next batch; `/staff` is a placeholder until then.
