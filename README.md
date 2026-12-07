@@ -151,4 +151,18 @@ React + Vite, no UI or router library. Open http://localhost:5173.
 - Every Reserve/Pay click carries an `Idempotency-Key`. The same key is re-sent only after a network error; a definitive answer creates a fresh key.
 - A `202` from Pay shows "Confirming your payment" and polls the reservation. It is never shown as a failure.
 - Frontend route guards only choose what to display. The API enforces all permissions.
-- Staff screens arrive in the next batch; `/staff` is a placeholder until then.
+- Staff screens live under `/staff` (see below).
+
+### Staff area
+
+| Screen | Admin | Deal manager |
+|---|---|---|
+| Dashboard (deal counts by status, reconciliation status) | all deals | own scope |
+| Deals list, filters, search | all | all non-draft deals plus own drafts; "Only my deals" is on by default |
+| Create / edit / schedule / move to draft / end a deal | any deal | own deals only |
+| Deal detail: stock counters, ledger, reservations | any deal | own deals only (other deals are view-only) |
+| Reservations | all | on own deals |
+| Reconciliation report | all deals | own deals |
+| Users: add staff, change role, deactivate / reactivate | yes | no (Admins-only page) |
+
+Edit is offered only while a deal is Draft or Upcoming, because live stock is immutable (see decisions above). Buttons are hidden or disabled by role, ownership and state, but the API enforces every rule again and the UI shows the server's message if it refuses.

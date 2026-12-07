@@ -55,6 +55,7 @@ export async function api(method, path, { body, headers, signal } = {}) {
 
 export const get = async (path, options) => (await api('GET', path, options)).data;
 export const post = async (path, body, options) => (await api('POST', path, { body, ...options })).data;
+export const patch = async (path, body, options) => (await api('PATCH', path, { body, ...options })).data;
 
 // One random key per user ACTION. Re-sending the same key is how a retry avoids creating a duplicate.
 export function newIdempotencyKey() {
