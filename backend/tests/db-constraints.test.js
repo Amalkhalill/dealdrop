@@ -182,7 +182,10 @@ test('seed: 1 admin, 1 deal manager, 50 customers; passwords are bcrypt hashes',
   const byRole = Object.fromEntries(rows.map((r) => [r.role, r.n]));
   assert.equal(byRole.admin, 1);
   assert.equal(byRole.deal_manager, 1);
-  assert.equal(byRole.customer, 50);
+  // Count only the 50 SEEDED customers (customer01..customer50). Other accounts, such as the
+  // load-test customers (load-NNNN@loadtest...), may legitimately exist in a development database.
+  const [seeded] = await select("SELECT count(*)::int AS n FROM users WHERE role = 'customer' AND email ~ '^customer[0-9]{2}@dealdrop\\.test$'");
+  assert.equal(seeded.n, 50);
 
   const admin = await models.User.unscoped().findOne({ where: { email: 'admin@dealdrop.test' } });
   assert.ok(admin.password_hash.startsWith('$2'), 'password must be a bcrypt hash');

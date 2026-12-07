@@ -166,3 +166,64 @@ React + Vite, no UI or router library. Open http://localhost:5173.
 | Users: add staff, change role, deactivate / reactivate | yes | no (Admins-only page) |
 
 Edit is offered only while a deal is Draft or Upcoming, because live stock is immutable (see decisions above). Buttons are hidden or disabled by role, ownership and state, but the API enforces every rule again and the UI shows the server's message if it refuses.
+
+
+## Load test (1,000 customers vs a 50-unit deal)
+
+```powershell
+docker compose up -d --build api
+docker compose exec api node scripts/loadgen.js
+```
+
+It takes about 2 to 3 minutes. What happens:
+
+1. Creates 1,000 customer accounts (`load-0001@loadtest.dealdrop.test` and so on) and their sessions directly in the database. This is set-up only; everything after it uses the real HTTP API.
+2. As Admin, creates a 50-unit deal (limit 2 per customer, 1-minute hold), schedules it, and waits for the **worker** to turn it Live at go-live. A few customers knock early and must be refused with `DEAL_NOT_LIVE`.
+3. All 1,000 customers reserve at the same moment. About 10% double-click (same Idempotency-Key sent twice at once), 5% resend a request that already succeeded, and 5% try to go over their limit with a new request.
+4. 70% of the reservation holders pay. The rest let the hold expire. Some customers double-click Pay and some retry after a decline.
+5. Waits until every hold is paid, declined, or expired.
+6. Checks the outcome **in the database**, not in what the API said, and prints the summary.
+
+The summary lists successful reservations, rejections by reason, payment outcomes, final available / held / sold stock, oversell count, limit-breach count, double charges, and the reconciliation result. The exit code is 0 only if every guarantee held, so it can run in CI.
+
+Independent checks used for the verdict:
+
+- **Oversell:** held + sold units never above total stock, and the lowest available stock ever recorded in the ledger is never below zero (a running total over the append-only ledger, so a brief dip cannot hide).
+- **Limit breach:** no customer holds more than the limit in ACTIVE_HOLD + PAYMENT_PENDING + CONFIRMED, and no customer's successful rush reservations add up to more than the limit.
+- **Double charge:** no reservation has more than one APPROVED payment.
+- **Reconciliation:** the API's report for the deal balances (counters = starting stock + ledger = reservations).
+
+### Settings
+
+Environment variables, for example `docker compose exec -e LOAD_USERS=500 -e LOAD_SEED=7 api node scripts/loadgen.js`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LOAD_USERS` | 1000 | customers |
+| `LOAD_STOCK` | 50 | units in the deal |
+| `LOAD_LIMIT` | 2 | per-customer limit |
+| `LOAD_HOLD_MINUTES` | 1 | hold time of the load deal |
+| `LOAD_GO_LIVE_SECONDS` | 12 | how far in the future the deal goes live |
+| `LOAD_PAY_RATE` | 0.7 | share of holders who pay |
+| `LOAD_PAYMENTS` | auto | `random`, `cards` or `auto` |
+| `LOAD_SEED` | 42 | same seed gives the same customer behaviour |
+| `LOAD_END_DEAL` | true | end the deal when finished |
+
+### Random payment outcomes
+
+By default the script uses the test cards (70% approved, 20% declined, 10% silent so they time out and finish through the worker). To use the mock's **random** outcomes instead, as the assignment describes, enable it in BOTH services, then switch it off again afterwards:
+
+```powershell
+# in .env set:  MOCK_RANDOM_MODE=true   and   API_ALLOW_RANDOM_PAYMENTS=true
+docker compose up -d payment-mock api
+docker compose exec api node scripts/loadgen.js
+# afterwards set both back to false and run: docker compose up -d payment-mock api
+```
+
+With `LOAD_PAYMENTS=auto` the script tries random mode first and falls back to the cards when the server answers `RANDOM_PAYMENTS_DISABLED`.
+
+### Notes and limits
+
+- The load accounts stay in your development database. `docker compose down -v` resets everything.
+- The load test and the API share one machine, so absolute timings depend on your computer. The guarantees do not.
+- The script is itself tested without a database (`backend/tests/loadScript.test.js`): it must report PASS against a correct fake and FAIL against a fake with an overselling bug.
