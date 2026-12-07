@@ -24,7 +24,7 @@ const RECONCILIATION_SQL = `
   ),
   res AS (
     SELECT deal_id,
-           COALESCE(SUM(quantity) FILTER (WHERE status IN ('ACTIVE_HOLD', 'PAYMENT_PENDING')), 0) AS held,
+           COALESCE(SUM(quantity) FILTER (WHERE status IN ('ACTIVE_HOLD', 'PAYMENT_PENDING', 'OFFERED')), 0) AS held,
            COALESCE(SUM(quantity) FILTER (WHERE status = 'CONFIRMED'), 0) AS sold
       FROM reservations WHERE deal_id IN (SELECT id FROM scope) GROUP BY deal_id
   )

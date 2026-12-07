@@ -25,7 +25,7 @@ const schemas = {
       deal_id: { type: 'integer' },
       user_id: { type: 'integer' },
       quantity: { type: 'integer' },
-      status: { type: 'string', enum: ['ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED'] },
+      status: { type: 'string', enum: ['ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'OFFERED'] },
       expires_at: { type: 'string', format: 'date-time' },
       created_at: { type: 'string', format: 'date-time' },
     },
@@ -102,7 +102,7 @@ const schemas = {
       balanced: { type: 'boolean' },
       counters: { type: 'object', description: 'starting, total, available, held, sold (what the deal row says)' },
       ledger: { type: 'object', description: 'available (= starting + SUM), held, sold (what the ledger adds up to)' },
-      reservations: { type: 'object', description: 'held (ACTIVE_HOLD + PAYMENT_PENDING), sold (CONFIRMED)' },
+      reservations: { type: 'object', description: 'held (ACTIVE_HOLD + PAYMENT_PENDING + OFFERED), sold (CONFIRMED)' },
       invariant_ok: { type: 'boolean', description: 'available + held + sold = total' },
       non_negative_ok: { type: 'boolean' },
       differences: { type: 'array', items: { type: 'object' } },
@@ -165,7 +165,7 @@ const paths = {
       summary: 'Reserve units of a LIVE deal (customers only)',
       description:
         'Puts the units on hold for the deal\'s hold time. One transaction: stock is taken with a single atomic UPDATE, ' +
-        'the per-customer limit counts ACTIVE_HOLD + PAYMENT_PENDING + CONFIRMED, and the reservation, its history and the ledger entry commit together. ' +
+        'the per-customer limit counts ACTIVE_HOLD + PAYMENT_PENDING + CONFIRMED + OFFERED, and the reservation, its history and the ledger entry commit together. ' +
         'Errors (409): SOLD_OUT, INSUFFICIENT_STOCK, LIMIT_REACHED, DEAL_NOT_LIVE, IDEMPOTENCY_CONFLICT. A replay of the same key returns 201 with header Idempotent-Replayed: true.',
       security,
       parameters: [idParam, idempotencyHeader],
@@ -184,7 +184,7 @@ const paths = {
       security,
       parameters: [
         ...pageParams,
-        { name: 'status', in: 'query', schema: { type: 'string', enum: ['ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED'] } },
+        { name: 'status', in: 'query', schema: { type: 'string', enum: ['ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'OFFERED'] } },
         { name: 'deal_id', in: 'query', schema: { type: 'integer' } },
         { name: 'sort', in: 'query', schema: { type: 'string', enum: ['newest', 'oldest'], default: 'newest' } },
       ],

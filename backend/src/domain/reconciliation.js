@@ -6,7 +6,7 @@
 //  1. counters match the ledger:  available = starting + SUM(delta_available)
 //                                 held      = SUM(delta_held)
 //                                 sold      = SUM(delta_sold)
-//  2. counters match the reservations:  held = quantity of ACTIVE_HOLD + PAYMENT_PENDING
+//  2. counters match the reservations:  held = quantity of ACTIVE_HOLD + PAYMENT_PENDING + OFFERED
 //                                       sold = quantity of CONFIRMED
 //  3. available + held + sold = total, and no counter is negative
 function reconcileDeal(row) {

@@ -119,10 +119,28 @@ test('reservations:cancel and reservations:pay - own ACTIVE_HOLD only', () => {
     expectDenied(manager, action, reservation('ACTIVE_HOLD'), 403, 'FORBIDDEN');
 
     // wrong state
-    for (const status of ['PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED']) {
+    for (const status of ['PAYMENT_PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'OFFERED']) {
       expectDenied(customer, action, reservation(status), 409, 'INVALID_STATE');
     }
   }
+});
+
+test('waitlist:join and waitlist:leave - customers only; drafts do not exist for them', () => {
+  for (const action of ['waitlist:join', 'waitlist:leave']) {
+    expectAllowed(customer, action, deal('SOLD_OUT'));
+    expectDenied(admin, action, deal('SOLD_OUT'), 403, 'FORBIDDEN'); // wrong role
+    expectDenied(manager, action, deal('SOLD_OUT'), 403, 'FORBIDDEN');
+    expectDenied(customer, action, deal('DRAFT'), 404, 'NOT_FOUND'); // not visible
+  }
+});
+
+test('waitlist:view - customer any visible deal, admin any deal, manager own deals only (others 403)', () => {
+  expectAllowed(customer, 'waitlist:view', deal('SOLD_OUT'));
+  expectDenied(customer, 'waitlist:view', deal('DRAFT'), 404, 'NOT_FOUND');
+  expectAllowed(admin, 'waitlist:view', deal('SOLD_OUT'));
+  expectAllowed(manager, 'waitlist:view', deal('SOLD_OUT'));
+  expectDenied(otherManager, 'waitlist:view', deal('SOLD_OUT'), 403, 'FORBIDDEN');
+  expectDenied(otherManager, 'waitlist:view', deal('DRAFT'), 404, 'NOT_FOUND');
 });
 
 test('list actions are open to every logged-in role (the query scopes the rows)', () => {
@@ -145,7 +163,7 @@ test('every action in the rule table is covered by this file', () => {
   const covered = [
     'users:manage', 'deals:list', 'deals:view', 'deals:create', 'deals:edit', 'deals:schedule', 'deals:unschedule',
     'deals:end', 'deals:ledger', 'deals:analytics', 'reports:view', 'reservations:create', 'reservations:list',
-    'reservations:view', 'reservations:cancel', 'reservations:pay',
+    'reservations:view', 'reservations:cancel', 'reservations:pay', 'waitlist:join', 'waitlist:leave', 'waitlist:view',
   ];
   assert.deepEqual([...actions].sort(), [...covered].sort());
 });

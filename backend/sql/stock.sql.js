@@ -19,12 +19,13 @@ const SQL = {
   // works across any number of API instances.
   lockCustomerOnDeal: 'SELECT pg_advisory_xact_lock($1::int, $2::int)',
 
-  // What this customer already holds or bought on this deal (the per-customer limit counts all three).
+  // What this customer already holds, bought, or has been offered on this deal (the per-customer
+  // limit counts all four: an offered unit is held for them).
   sumActiveQuantity: `
     SELECT COALESCE(SUM(quantity), 0)::int AS used
       FROM reservations
      WHERE deal_id = $1::int AND user_id = $2::int
-       AND status IN ('ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED')`,
+       AND status IN ('ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED', 'OFFERED')`,
 
   // THE anti-overselling statement. The UPDATE takes the deal's row lock, so two requests for
   // the last unit are lined up by PostgreSQL and exactly one of them matches the WHERE clause.

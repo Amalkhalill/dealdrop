@@ -66,6 +66,13 @@ function actOnOwnHold(user, reservation, verb) {
   return allow();
 }
 
+// Join / leave the waitlist: customers only, and they must be able to see the deal (a Draft does not exist for them).
+function joinOrLeaveWaitlist(user, deal, verb) {
+  if (!isCustomer(user)) return deny403(`Only customers can ${verb} a waitlist`);
+  if (!canViewDeal(user, deal)) return deny404('Deal');
+  return allow();
+}
+
 // ---- the rule table ----------------------------------------------------------
 const rules = {
   // users
@@ -95,6 +102,16 @@ const rules = {
   'reservations:view': viewReservation,
   'reservations:cancel': (user, reservation) => actOnOwnHold(user, reservation, 'cancel'),
   'reservations:pay': (user, reservation) => actOnOwnHold(user, reservation, 'pay for'),
+
+  // waitlist (resource: the deal)
+  'waitlist:join': (user, deal) => joinOrLeaveWaitlist(user, deal, 'join'),
+  'waitlist:leave': (user, deal) => joinOrLeaveWaitlist(user, deal, 'leave'),
+  // Customers see only their own entry (the service scopes it). Staff see the whole queue:
+  // Admin on any deal, Deal Manager on their own deals only (same rule as the deal ledger).
+  'waitlist:view': (user, deal) => {
+    if (isCustomer(user)) return canViewDeal(user, deal) ? allow() : deny404('Deal');
+    return manageDeal(user, deal);
+  },
 };
 
 function can(user, action, resource) {

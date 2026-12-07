@@ -41,6 +41,7 @@ async function deleteTestDeals(titlePrefix) {
     await sequelize.query('ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_append_only', { transaction });
     await exec('DELETE FROM ledger_entries WHERE deal_id IN (:ids)');
     await exec('DELETE FROM reservation_events WHERE reservation_id IN (SELECT id FROM reservations WHERE deal_id IN (:ids))');
+    await exec('DELETE FROM waitlist_entries WHERE deal_id IN (:ids)');
     await exec('DELETE FROM payments WHERE reservation_id IN (SELECT id FROM reservations WHERE deal_id IN (:ids))');
     await exec('DELETE FROM reservations WHERE deal_id IN (:ids)');
     await exec('DELETE FROM deals WHERE id IN (:ids)');

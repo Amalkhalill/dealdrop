@@ -24,6 +24,8 @@ const RESERVATION_STATUS = Object.freeze({
   CONFIRMED: 'CONFIRMED',
   CANCELLED: 'CANCELLED',
   EXPIRED: 'EXPIRED',
+  // A released unit held for ONE waiting customer for a short exclusive window (Batch 14 creates them).
+  OFFERED: 'OFFERED',
 });
 
 const PAYMENT_STATUS = Object.freeze({
@@ -32,6 +34,16 @@ const PAYMENT_STATUS = Object.freeze({
   DECLINED: 'DECLINED',
   ABANDONED: 'ABANDONED',
   REFUNDED: 'REFUNDED',
+});
+
+// One row of the waitlist queue. WAITING and OFFERED are the two "active" states.
+const WAITLIST_STATUS = Object.freeze({
+  WAITING: 'WAITING',
+  OFFERED: 'OFFERED',
+  ACCEPTED: 'ACCEPTED',
+  MISSED: 'MISSED',
+  CANCELLED: 'CANCELLED',
+  CLOSED: 'CLOSED',
 });
 
 const LEDGER_TYPE = Object.freeze({
@@ -50,6 +62,7 @@ module.exports = {
   DEAL_STATUS,
   RESERVATION_STATUS,
   PAYMENT_STATUS,
+  WAITLIST_STATUS,
   LEDGER_TYPE,
   ACTOR_TYPE,
   IDEMPOTENCY_STATUS,

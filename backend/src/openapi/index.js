@@ -6,6 +6,7 @@ const auth = require('./auth');
 const users = require('./users');
 const deals = require('./deals');
 const reservations = require('./reservations');
+const waitlist = require('./waitlist');
 
 // The OpenAPI document. Every batch that adds endpoints adds a file here and lists it below.
 const spec = {
@@ -24,12 +25,13 @@ const spec = {
     { name: 'Users' },
     { name: 'Deals' },
     { name: 'Reservations' },
+    { name: 'Waitlist' },
     { name: 'Payments' },
     { name: 'Ledger' },
   ],
   components: {
     securitySchemes: { cookieAuth: { type: 'apiKey', in: 'cookie', name: env.sessionCookieName } },
-    schemas: { ...common.schemas, ...deals.schemas, ...reservations.schemas },
+    schemas: { ...common.schemas, ...deals.schemas, ...reservations.schemas, ...waitlist.schemas },
     responses: common.responses,
   },
   paths: {
@@ -47,6 +49,7 @@ const spec = {
     ...users.paths,
     ...deals.paths,
     ...reservations.paths,
+    ...waitlist.paths,
   },
 };
 

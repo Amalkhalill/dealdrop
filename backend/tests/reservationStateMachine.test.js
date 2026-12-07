@@ -14,9 +14,13 @@ const ALLOWED = [
   ['PAYMENT_PENDING', 'CONFIRMED'],
   ['PAYMENT_PENDING', 'ACTIVE_HOLD'],
   ['PAYMENT_PENDING', 'EXPIRED'],
+  // Batch 13: a waitlist offer can be accepted, declined or missed.
+  ['OFFERED', 'ACTIVE_HOLD'],
+  ['OFFERED', 'CANCELLED'],
+  ['OFFERED', 'EXPIRED'],
 ];
 
-test('exactly the 6 designed reservation transitions are allowed; the other 19 pairs are rejected', () => {
+test('exactly the 9 designed reservation transitions are allowed; the other 27 pairs are rejected', () => {
   let allowed = 0;
   for (const from of ALL) {
     for (const to of ALL) {
@@ -25,8 +29,9 @@ test('exactly the 6 designed reservation transitions are allowed; the other 19 p
       if (expected) allowed += 1;
     }
   }
-  assert.equal(allowed, 6);
-  assert.equal(ALL.length * ALL.length - allowed, 19);
+  assert.equal(ALL.length, 6);
+  assert.equal(allowed, 9);
+  assert.equal(ALL.length * ALL.length - allowed, 27);
 });
 
 test('CONFIRMED, CANCELLED and EXPIRED are final', () => {
@@ -46,4 +51,13 @@ test('assertReservationTransition throws 409 INVALID_STATE for an illegal move',
     () => assertReservationTransition('CONFIRMED', 'CANCELLED'),
     (err) => err instanceof AppError && err.status === 409 && err.code === 'INVALID_STATE',
   );
+});
+
+test('OFFERED (waitlist offer): can be accepted, declined or missed; nothing moves INTO it; it cannot be paid for directly', () => {
+  assert.equal(canTransitionReservation('OFFERED', 'ACTIVE_HOLD'), true); // accepted
+  assert.equal(canTransitionReservation('OFFERED', 'CANCELLED'), true); // declined
+  assert.equal(canTransitionReservation('OFFERED', 'EXPIRED'), true); // window ran out
+  assert.equal(canTransitionReservation('OFFERED', 'PAYMENT_PENDING'), false);
+  assert.equal(canTransitionReservation('OFFERED', 'CONFIRMED'), false);
+  for (const from of ALL) assert.equal(canTransitionReservation(from, 'OFFERED'), false, `${from} -> OFFERED`);
 });

@@ -71,11 +71,11 @@ const SQL = {
                 per_customer_limit, go_live_at
            FROM deals WHERE id = $1`,
   openReservations: `SELECT COUNT(*)::int AS n FROM reservations
-                      WHERE deal_id = $1 AND status IN ('ACTIVE_HOLD', 'PAYMENT_PENDING')`,
+                      WHERE deal_id = $1 AND status IN ('ACTIVE_HOLD', 'PAYMENT_PENDING', 'OFFERED')`,
   reservationsByStatus: `SELECT status, COUNT(*)::int AS reservations, COALESCE(SUM(quantity), 0)::int AS units
                            FROM reservations WHERE deal_id = $1 GROUP BY status ORDER BY status`,
   limitBreaches: `SELECT user_id, SUM(quantity)::int AS units FROM reservations
-                   WHERE deal_id = $1 AND status IN ('ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED')
+                   WHERE deal_id = $1 AND status IN ('ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED', 'OFFERED')
                    GROUP BY user_id HAVING SUM(quantity) > $2::int`,
   lowestAvailable: `SELECT COALESCE(MIN(running), $2::int)::int AS lowest
                       FROM (SELECT $2::int + SUM(delta_available) OVER (ORDER BY id) AS running
@@ -366,7 +366,7 @@ async function runLoadTest({ cfg, store, http, log = console.log }) {
   const deal = await store.getDeal(dealId);
   const byStatus = await store.reservationsByStatus(dealId);
   const units = (s) => (byStatus.find((x) => x.status === s) || { units: 0 }).units;
-  const heldUnits = units('ACTIVE_HOLD') + units('PAYMENT_PENDING');
+  const heldUnits = units('ACTIVE_HOLD') + units('PAYMENT_PENDING') + units('OFFERED');
   const soldUnits = units('CONFIRMED');
   const breaches = await store.limitBreaches(dealId, cfg.limit);
   const lowest = await store.lowestAvailable(dealId, deal.starting_stock);
