@@ -133,6 +133,31 @@ const schemas = {
   },
 };
 
+const paymentSchemas = {
+  PayRequest: {
+    type: 'object',
+    properties: {
+      card_number: { type: 'string', example: '4242 4242 4242 4242', description: 'Test cards: 4242 4242 4242 4242 approved, 4000 0000 0000 0002 declined, 4000 0000 0000 0119 no response for 15 s (then approved), anything else rejected as an invalid card. Never stored: only the last 4 digits are kept.' },
+      payment_mode: { type: 'string', enum: ['card', 'random'], default: 'card', description: 'random is for the load script only and works only when enabled on BOTH the API and the mock.' },
+    },
+  },
+  Payment: {
+    type: 'object',
+    properties: {
+      id: { type: 'integer' },
+      status: { type: 'string', enum: ['PENDING', 'APPROVED', 'DECLINED', 'ABANDONED', 'REFUNDED'] },
+      amount: { type: 'string', example: '60.00' },
+      card_last4: { type: 'string', example: '4242' },
+      failure_reason: { type: 'string', nullable: true, example: 'insufficient_funds' },
+    },
+  },
+  PayResult: {
+    type: 'object',
+    properties: { payment: ref('Payment'), reservation: ref('Reservation'), message: { type: 'string' } },
+  },
+};
+Object.assign(schemas, paymentSchemas);
+
 const paths = {
   '/deals/{id}/reservations': {
     post: {
@@ -174,6 +199,27 @@ const paths = {
       security,
       parameters: [idParam],
       responses: { 200: jsonResponse('The reservation', ref('ReservationDetail')), 400: resp('BadRequest'), 401: resp('Unauthorized'), 404: resp('NotFound') },
+    },
+  },
+  '/reservations/{id}/pay': {
+    post: {
+      tags: ['Payments'],
+      summary: 'Pay for your own ACTIVE_HOLD (mock checkout)',
+      description:
+        'Two short transactions with the HTTP call to the payment mock in between (no lock is held during the call). ' +
+        '200 = approved, the reservation is CONFIRMED. ' +
+        '402 PAYMENT_DECLINED = declined or invalid card; the hold continues (or, if it expired meanwhile, the units went back to stock) and a NEW attempt needs a NEW Idempotency-Key. ' +
+        '202 = the outcome is UNKNOWN (timeout, mock down, still pending): the reservation is PAYMENT_PENDING, the units STAY HELD and the worker finishes the job. A timeout is never treated as a decline. ' +
+        '409 HOLD_EXPIRED / INVALID_STATE / IDEMPOTENCY_CONFLICT. The amount is computed by the server (deal price x quantity).',
+      security,
+      parameters: [idParam, idempotencyHeader],
+      requestBody: jsonBody(ref('PayRequest')),
+      responses: {
+        200: jsonResponse('Approved: reservation CONFIRMED', ref('PayResult')),
+        202: jsonResponse('Outcome not known yet: reservation PAYMENT_PENDING, units stay held', ref('PayResult')),
+        402: jsonResponse('Declined / invalid card / abandoned', ref('Error')),
+        400: resp('BadRequest'), 401: resp('Unauthorized'), 403: resp('Forbidden'), 404: resp('NotFound'), 409: resp('Conflict'),
+      },
     },
   },
   '/reservations/{id}/cancel': {

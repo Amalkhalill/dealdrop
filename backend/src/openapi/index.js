@@ -24,6 +24,7 @@ const spec = {
     { name: 'Users' },
     { name: 'Deals' },
     { name: 'Reservations' },
+    { name: 'Payments' },
     { name: 'Ledger' },
   ],
   components: {

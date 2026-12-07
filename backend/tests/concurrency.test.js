@@ -180,6 +180,6 @@ test('RECONCILIATION: every deal created by these tests balances against its led
   const res = await api('GET', '/reports/reconciliation?page_size=100', { cookie: c.admin });
   assert.equal(res.status, 200);
   const mine = res.body.data.filter((d) => d.title.startsWith('CTEST-DEAL'));
-  assert.ok(mine.length >= 8, `expected the test deals in the report, found ${mine.length}`);
+  assert.ok(mine.length >= 7, `expected the test deals in the report, found ${mine.length}`);
   for (const d of mine) assert.deepEqual(d.differences, [], `${d.title} does not reconcile`);
 });

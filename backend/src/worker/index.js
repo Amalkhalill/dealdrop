@@ -8,18 +8,21 @@ const { sequelize, connectWithRetry } = require('../db/sequelize');
 const { createRedis } = require('../db/redis');
 const { runDealTransitions } = require('./jobs/dealTransitions');
 const { runHoldExpiry } = require('./jobs/holdExpiry');
+const { runPaymentReconcile } = require('./jobs/paymentReconcile');
 
 const QUEUE_NAME = 'dealdrop-sweeps';
 
-// Every repeating job is a "sweep over database state". Batch 7 adds payment reconciliation.
+// Every repeating job is a "sweep over database state". 
 const handlers = {
   'deal-transitions': runDealTransitions,
   'hold-expiry': runHoldExpiry,
+  'payment-reconcile': runPaymentReconcile,
 };
 
 const SCHEDULES = [
   { id: 'deal-transitions', every: 1000 },
   { id: 'hold-expiry', every: 5000 },
+  { id: 'payment-reconcile', every: 5000 },
 ];
 
 // Schedulers from earlier batches that must be removed (Redis keeps them between restarts).

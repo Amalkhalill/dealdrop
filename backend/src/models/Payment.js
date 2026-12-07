@@ -18,6 +18,9 @@ module.exports = (sequelize, DataTypes) => sequelize.define('Payment', {
   failure_reason: { type: DataTypes.TEXT, allowNull: true },
   poll_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   resolved_at: { type: DataTypes.DATE, allowNull: true },
+  next_check_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  check_failures: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  last_checked_at: { type: DataTypes.DATE, allowNull: true },
 }, {
   tableName: 'payments',
   timestamps: true,

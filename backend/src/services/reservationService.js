@@ -3,7 +3,7 @@
 const { QueryTypes } = require('sequelize');
 const AppError = require('../errors/AppError');
 const logger = require('../config/logger');
-const { sequelize, Deal, Reservation, ReservationEvent, User } = require('../models');
+const { sequelize, Deal, Reservation, ReservationEvent, Payment, User } = require('../models');
 const { assertCan } = require('../policies');
 const { RESERVATION_STATUS: R, LEDGER_TYPE, ACTOR_TYPE, ROLES } = require('../domain/constants');
 const { assertReservationTransition } = require('../domain/reservationStateMachine');
@@ -101,7 +101,7 @@ async function reserve(user, dealId, quantity, idempotencyKey) {
 }
 
 // ---------------------------------------------------------------- release (shared)
-// Used by cancel and by expiry (and, in Batch 6, by "payment declined after expiry").
+// Used by cancel and by expiry (and by the shared payment-result function for "declined after expiry" / "abandoned").
 // The caller already holds the reservation row lock. Everything below happens in the caller's
 // transaction, so reservation status, event, deal counters and ledger commit together or not at all.
 async function releaseHold(transaction, reservation, { toStatus, entryType, reason, actorType, actorId }) {
@@ -197,9 +197,10 @@ async function getReservation(user, reservationId) {
     include: [
       { model: Deal, as: 'deal', attributes: DEAL_ATTRIBUTES },
       { model: ReservationEvent, as: 'events' },
+      { model: Payment, as: 'payments', attributes: ['id', 'status', 'amount', 'card_last4', 'failure_reason', 'created_at', 'resolved_at'] },
       { model: User, as: 'user', attributes: ['id', 'name', 'email'] },
     ],
-    order: [[{ model: ReservationEvent, as: 'events' }, 'id', 'ASC']],
+    order: [[{ model: ReservationEvent, as: 'events' }, 'id', 'ASC'], [{ model: Payment, as: 'payments' }, 'id', 'ASC']],
   });
   if (!reservation) throw new AppError(404, 'NOT_FOUND', 'Reservation not found');
 
@@ -215,6 +216,11 @@ async function getReservation(user, reservationId) {
     deal: dealSummary(reservation.deal),
     events: reservation.events.map((e) => ({
       id: e.id, from_status: e.from_status, to_status: e.to_status, reason: e.reason, at: e.at,
+    })),
+    // Payment attempts (only the last 4 card digits exist anywhere in the system).
+    payments: reservation.payments.map((p) => ({
+      id: p.id, status: p.status, amount: Number(p.amount).toFixed(2), card_last4: p.card_last4,
+      failure_reason: p.failure_reason, created_at: p.created_at, resolved_at: p.resolved_at,
     })),
   };
   if (user.role !== ROLES.CUSTOMER) view.user = reservation.user.get({ plain: true });
