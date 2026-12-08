@@ -18,7 +18,7 @@ export function StaffReservationsPage() {
   useEffect(() => { setPage(1); }, [status, dealId]);
   const validDeal = /^\d+$/.test(dealId.trim()) ? dealId.trim() : '';
   const qs = `page=${page}&page_size=20${status ? `&status=${status}` : ''}${validDeal ? `&deal_id=${validDeal}` : ''}`;
-  const { data, error, loading } = useFetch(() => get(`/reservations?${qs}`), [qs], { interval: 8000 });
+  const { data, error, loading } = useFetch(() => get(`/reservations?${qs}`), [qs], { live: ['deal'], throttleMs: 4000 });
 
   return (
     <>

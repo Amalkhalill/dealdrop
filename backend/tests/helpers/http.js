@@ -5,6 +5,7 @@ const env = require('../../src/config/env');
 const { createApp, healthRedis } = require('../../src/app');
 const { sequelize } = require('../../src/db/sequelize');
 const { closeRateLimiter } = require('../../src/services/rateLimiter');
+const hub = require('../../src/realtime');
 
 let server = null;
 let baseUrl = '';
@@ -13,10 +14,12 @@ async function startServer() {
   const app = createApp();
   await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
   baseUrl = `http://127.0.0.1:${server.address().port}`;
+  await hub.start();
   return baseUrl;
 }
 
 async function stopServer() {
+  await hub.stop();
   if (server) {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
@@ -46,4 +49,6 @@ async function api(method, path, { body, cookie, headers = {} } = {}) {
   return { status: res.status, body: json, headers: res.headers, setCookies, cookie: sessionCookie };
 }
 
-module.exports = { startServer, stopServer, api };
+const getBaseUrl = () => baseUrl;
+
+module.exports = { startServer, stopServer, api, getBaseUrl };

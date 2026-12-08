@@ -32,7 +32,7 @@ export function ReservationDetailPage({ id }) {
   const { navigate } = useRouter();
   const [cancelling, setCancelling] = useState(false);
   const now = useNow();
-  const { data, error, loading, reload } = useFetch(() => get(`/reservations/${id}`), [id], { interval: 3000 });
+  const { data, error, loading, reload } = useFetch(() => get(`/reservations/${id}`), [id], { live: ['user:reservation'] });
 
   if (loading && !data) return <LoadingBlock label="Loading reservation" />;
   if (error && !data) {

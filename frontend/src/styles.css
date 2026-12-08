@@ -401,3 +401,14 @@ textarea.input { resize: vertical; min-height: 84px; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ---- live connection indicator (navbar) ---- */
+.live-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-2, #f1f5f9); color: var(--muted, #475569); white-space: nowrap; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.live-on { color: #15803d; background: #dcfce7; }
+.live-on .live-dot { animation: live-pulse 2s ease-in-out infinite; }
+.live-wait { color: #b45309; background: #fef3c7; }
+.live-off { color: #b91c1c; background: #fee2e2; }
+@keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .live-on .live-dot { animation: none; } }
+@media (max-width: 640px) { .live-text { display: none; } .live-pill { padding: 6px; } }

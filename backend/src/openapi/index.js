@@ -8,6 +8,7 @@ const deals = require('./deals');
 const reservations = require('./reservations');
 const waitlist = require('./waitlist');
 const notifications = require('./notifications');
+const events = require('./events');
 
 // The OpenAPI document. Every batch that adds endpoints adds a file here and lists it below.
 const spec = {
@@ -28,6 +29,7 @@ const spec = {
     { name: 'Reservations' },
     { name: 'Waitlist' },
     { name: 'Notifications' },
+    { name: 'Realtime' },
     { name: 'Payments' },
     { name: 'Ledger' },
   ],
@@ -53,6 +55,7 @@ const spec = {
     ...reservations.paths,
     ...waitlist.paths,
     ...notifications.paths,
+    ...events.paths,
   },
 };
 

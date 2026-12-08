@@ -11,7 +11,7 @@ import { OfferCard } from './OfferCard.jsx';
 // and answer an offer. `deal` is the deal row from the page; `onChanged` refreshes the page.
 export function WaitlistPanel({ deal, onChanged }) {
   const toast = useToast();
-  const waitQ = useFetch(() => get(`/deals/${deal.id}/waitlist`), [deal.id], { interval: 4000 });
+  const waitQ = useFetch(() => get(`/deals/${deal.id}/waitlist`), [deal.id], { live: [`user:waitlist@${deal.id}`, `user:reservation@${deal.id}`] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const keys = useRef({});

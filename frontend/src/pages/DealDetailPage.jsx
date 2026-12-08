@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { api, get, newIdempotencyKey } from '../lib/api.js';
 import { useFetch } from '../lib/useFetch.js';
+import { patchSingleDeal } from '../lib/dealLive.js';
 import { discountPercent, formatDateTime, formatMoney, plural } from '../lib/format.js';
 import { friendlyError } from '../lib/messages.js';
 import { Link, useRouter } from '../lib/router.jsx';
@@ -19,8 +20,8 @@ export function DealDetailPage({ id }) {
   const toast = useToast();
   const isCustomer = user.role === 'customer';
 
-  const dealQ = useFetch(() => get(`/deals/${id}`), [id], { interval: 4000 });
-  const mineQ = useFetch(() => get(`/reservations?deal_id=${id}&page_size=100`), [id], { interval: 4000, enabled: isCustomer });
+  const dealQ = useFetch(() => get(`/deals/${id}`), [id], { live: [`deal:${id}`], onEvent: (e) => patchSingleDeal(dealQ.patch)(e) });
+  const mineQ = useFetch(() => get(`/reservations?deal_id=${id}&page_size=100`), [id], { live: [`user:reservation@${id}`], enabled: isCustomer });
 
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);

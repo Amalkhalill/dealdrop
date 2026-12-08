@@ -79,7 +79,7 @@ export function ReservationsPage() {
   const { data, error, loading, reload } = useFetch(
     () => get(`/reservations?page=${page}&page_size=${PAGE_SIZE}${filter ? `&status=${filter}` : ''}`),
     [filter, page],
-    { interval: 5000 },
+    { live: ['user:reservation'] },
   );
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 

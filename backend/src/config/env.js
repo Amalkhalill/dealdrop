@@ -52,6 +52,11 @@ const env = Object.freeze({
   apiAllowRandomPayments: bool('API_ALLOW_RANDOM_PAYMENTS', false),
 
   // How long a waitlist customer has to take a released unit before it moves to the next person.
+  // Real-time stream (SSE)
+  sseHeartbeatMs: Math.max(50, int('SSE_HEARTBEAT_MS', 15000)),
+  sseCoalesceMs: Math.max(0, int('SSE_COALESCE_MS', 250)),
+  sseMaxPerUser: Math.max(1, int('SSE_MAX_PER_USER', 5)),
+
   waitlistOfferMinutes: Math.max(1, int('WAITLIST_OFFER_MINUTES', 5)),
 });
 

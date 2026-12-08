@@ -43,7 +43,7 @@ export function ReconciliationSummary({ row }) {
 export function ReconciliationPage() {
   const { user } = useAuth();
   const [page, setPage] = useState(1);
-  const { data, error, loading, reload } = useFetch(() => get(`/reports/reconciliation?page=${page}&page_size=10`), [page], { interval: 10000 });
+  const { data, error, loading, reload } = useFetch(() => get(`/reports/reconciliation?page=${page}&page_size=10`), [page], { live: ['deal', 'user'], throttleMs: 5000 });
 
   return (
     <>

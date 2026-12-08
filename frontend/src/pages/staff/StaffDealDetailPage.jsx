@@ -25,7 +25,7 @@ function LedgerTab({ dealId, reconciliation }) {
   useEffect(() => { setPage(1); }, [type]);
   const { data, error, loading } = useFetch(
     () => get(`/deals/${dealId}/ledger?page=${page}&page_size=25${type ? `&entry_type=${type}` : ''}`),
-    [dealId, page, type], { interval: 8000 });
+    [dealId, page, type], { live: ['deal'], throttleMs: 4000 });
 
   return (
     <>
@@ -75,7 +75,7 @@ function ReservationsTab({ dealId }) {
   useEffect(() => { setPage(1); }, [status]);
   const { data, error, loading } = useFetch(
     () => get(`/reservations?deal_id=${dealId}&page=${page}&page_size=20${status ? `&status=${status}` : ''}`),
-    [dealId, page, status], { interval: 8000 });
+    [dealId, page, status], { live: ['deal'], throttleMs: 4000 });
   return (
     <>
       <div className="toolbar">
@@ -117,7 +117,7 @@ export function StaffDealDetailPage({ id }) {
   const [tab, setTab] = useState('ledger');
   const [pending, setPending] = useState(null); // 'schedule' | 'unschedule' | 'end'
   const [busy, setBusy] = useState(false);
-  const { data, error, loading, reload } = useFetch(() => get(`/deals/${id}`), [id], { interval: 5000 });
+  const { data, error, loading, reload } = useFetch(() => get(`/deals/${id}`), [id], { live: ['deal'], throttleMs: 2000 });
 
   if (loading && !data) return <LoadingBlock label="Loading deal" />;
   if (error && !data) {

@@ -21,7 +21,7 @@ async function loadDashboard(isAdmin) {
 export function StaffDashboard() {
   const { user } = useAuth();
   const isAdmin = user.role === 'admin';
-  const { data, error, loading } = useFetch(() => loadDashboard(isAdmin), [isAdmin], { interval: 10000 });
+  const { data, error, loading } = useFetch(() => loadDashboard(isAdmin), [isAdmin], { live: ['deal'], throttleMs: 5000 });
 
   return (
     <>

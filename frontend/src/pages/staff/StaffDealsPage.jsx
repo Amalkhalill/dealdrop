@@ -25,7 +25,7 @@ export function StaffDealsPage() {
   useEffect(() => { setPage(1); }, [status, mine, q]);
 
   const qs = `page=${page}&page_size=${PAGE_SIZE}&sort=newest${status ? `&status=${status}` : ''}${mine ? '&mine=true' : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
-  const { data, error, loading, reload } = useFetch(() => get(`/deals?${qs}`), [qs], { interval: 5000 });
+  const { data, error, loading, reload } = useFetch(() => get(`/deals?${qs}`), [qs], { live: ['deal'], throttleMs: 3000 });
 
   return (
     <>

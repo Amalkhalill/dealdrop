@@ -28,7 +28,7 @@ export function CheckoutPage({ id }) {
   const [waiting, setWaiting] = useState(false); // the provider has not answered: we poll
   const attempt = useRef(null); // { last4, key }: the SAME key is re-sent when this attempt is retried
 
-  const q = useFetch(() => get(`/reservations/${id}`), [id], { interval: waiting ? 2000 : 4000 });
+  const q = useFetch(() => get(`/reservations/${id}`), [id], { live: ['user:reservation'], fallbackInterval: waiting ? 3000 : 30000 });
   const status = q.data ? q.data.reservation.status : null;
 
   // While waiting for the provider: when the reservation leaves PAYMENT_PENDING, tell the customer what happened.

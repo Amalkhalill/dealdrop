@@ -3,6 +3,25 @@ import { Link, useRouter } from '../lib/router.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Button, Icon } from './ui.jsx';
 import { NotificationBell } from './NotificationBell.jsx';
+import { useRealtime } from '../context/RealtimeContext.jsx';
+
+const LIVE_LABEL = {
+  open: ['live-on', 'Live', 'Updates arrive instantly.'],
+  connecting: ['live-wait', 'Reconnecting', 'Live updates are reconnecting. The page refreshes every 30 seconds meanwhile.'],
+  closed: ['live-off', 'Offline', 'Live updates are off in this tab (too many tabs open, or you were signed out). The page refreshes every 30 seconds.'],
+};
+
+function LiveIndicator() {
+  const { status } = useRealtime();
+  const item = LIVE_LABEL[status];
+  if (!item) return null;
+  return (
+    <span className={`live-pill ${item[0]}`} title={item[2]} role="status" aria-label={`${item[1]}. ${item[2]}`}>
+      <span className="live-dot" aria-hidden="true" />
+      <span className="live-text">{item[1]}</span>
+    </span>
+  );
+}
 
 const ROLE_LABEL = { admin: 'Admin', deal_manager: 'Deal manager', customer: 'Customer' };
 
@@ -38,6 +57,7 @@ export function Layout({ children }) {
                   <Button variant="secondary" size="sm" onClick={logout}>Log out</Button>
                 </div>
               </nav>
+              <LiveIndicator />
               {user.role === 'customer' && <NotificationBell />}
               <div className="nav-user">
                 <div className="avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</div>

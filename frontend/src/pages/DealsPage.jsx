@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { get } from '../lib/api.js';
 import { useFetch } from '../lib/useFetch.js';
+import { patchDealList } from '../lib/dealLive.js';
 import { friendlyError } from '../lib/messages.js';
 import { DealCard, DealCardSkeleton } from '../components/DealCard.jsx';
 import { Alert, Button, EmptyState, Icon, PageHeader } from '../components/ui.jsx';
@@ -28,10 +29,10 @@ export function DealsPage() {
 
   useEffect(() => { setPage(1); }, [tab, q]);
 
-  const { data, error, loading, reload } = useFetch(
+  const { data, error, loading, reload, patch } = useFetch(
     () => get(`/deals?status=${tab}&sort=${current.sort}&page=${page}&page_size=${PAGE_SIZE}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
     [tab, page, q],
-    { interval: 5000 },
+    { live: ['deal'], onEvent: (e) => patchDealList(patch)(e) },
   );
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
