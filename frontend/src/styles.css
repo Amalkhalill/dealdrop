@@ -412,3 +412,28 @@ textarea.input { resize: vertical; min-height: 84px; }
 @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .live-on .live-dot { animation: none; } }
 @media (max-width: 640px) { .live-text { display: none; } .live-pill { padding: 6px; } }
+
+/* ---- staff analytics ---- */
+.range-bar { margin-bottom: 18px; }
+.range-tabs { margin-bottom: 8px; }
+.range-dates { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 8px; }
+.range-dates label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; font-weight: 600; min-width: 160px; }
+.range-label { margin: 4px 0 14px; font-size: .9rem; }
+.field-error-text { color: var(--danger); font-size: .9rem; margin: 4px 0 0; }
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.metric-card { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; }
+.metric-card strong { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.metric-card .metric-empty { color: var(--muted); }
+.metric-card small { font-size: .82rem; }
+.breakdown-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.breakdown { padding: 16px 18px; }
+.breakdown h3 { margin: 0 0 10px; font-size: 1rem; }
+.breakdown dl { margin: 0; display: grid; gap: 6px; }
+.breakdown dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: .92rem; }
+.breakdown dt { color: var(--muted); }
+.breakdown dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.basis-card { padding: 14px 18px; margin-top: 8px; }
+.basis-card summary { cursor: pointer; font-weight: 650; }
+.basis-card ul { margin: 10px 0 6px; padding-left: 20px; display: grid; gap: 6px; font-size: .9rem; }
+.table td.num .cell-sub { display: block; }
+@media (max-width: 640px) { .range-dates label { flex: 1; min-width: 130px; } .metric-card strong { font-size: 1.6rem; } }

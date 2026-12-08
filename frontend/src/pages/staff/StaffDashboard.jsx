@@ -59,6 +59,7 @@ export function StaffDashboard() {
           <div className="quick-links">
             <Link to="/staff/deals/new" className="card quick-link"><Icon name="plus" size={22} /><div><strong>Create a deal</strong><p className="muted">Set stock, price, window and hold time.</p></div></Link>
             <Link to="/staff/reservations" className="card quick-link"><Icon name="book" size={22} /><div><strong>Reservations</strong><p className="muted">See who holds or bought what.</p></div></Link>
+            <Link to="/staff/analytics" className="card quick-link"><Icon name="chart" size={22} /><div><strong>Analytics</strong><p className="muted">Conversion, expired holds, payment failures.</p></div></Link>
             <Link to="/staff/reconciliation" className="card quick-link"><Icon name="scale" size={22} /><div><strong>Reconciliation</strong><p className="muted">Prove stock equals the ledger.</p></div></Link>
             {isAdmin && <Link to="/staff/users" className="card quick-link"><Icon name="users" size={22} /><div><strong>Users</strong><p className="muted">Add staff, change roles, deactivate.</p></div></Link>}
           </div>

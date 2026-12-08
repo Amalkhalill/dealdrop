@@ -1,11 +1,83 @@
 # DealDrop
 
-Flash-deal reservation platform: limited stock goes live at an exact time, customers reserve
-(a timed hold), pay through a mock checkout, and the system never sells more units than exist.
+Flash-deal reservation platform. A limited-stock deal goes live at an exact time, customers reserve
+units (a timed hold), pay through a mock checkout, and the system **never sells more units than
+exist**, even when 1,000 customers click at the same second.
 
-> This README grows with every batch. Final setup, load-script and architecture sections are
-> completed in the last batch. This version documents what exists today and, most importantly,
-> the **decisions and trade-offs** that differ from or refine the Day 1 design document.
+| Document | What it is |
+|---|---|
+| This README | setup, architecture, decisions, trade-offs, limitations, status |
+| [`docs/DESIGN_CHANGES.md`](docs/DESIGN_CHANGES.md) | what changed from the Day 1 design document, and why |
+| [`AI_USAGE.md`](AI_USAGE.md) | AI tools used, for what, and what was changed |
+| Swagger UI | http://localhost:4000/docs (raw spec: `/openapi.json`) |
+
+## Quick start
+
+Needs Docker Desktop. Nothing else is installed on your computer.
+
+```powershell
+git clone <this repository>
+cd dealdrop
+copy .env.example .env          # local development values only; never commit .env
+docker compose up -d --build
+docker compose ps               # wait until api, worker, postgres, redis, payment-mock are "healthy"
+```
+
+The API container runs the migrations and the seed data by itself before it starts.
+Open **http://localhost:5173**.
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@dealdrop.test` | `Admin@12345` |
+| Deal Manager | `manager@dealdrop.test` | `Manager@12345` |
+| Customer (50 of them) | `customer01@dealdrop.test` ... `customer50@dealdrop.test` | `Customer@12345` |
+
+Seeded deals: one Scheduled, one Live, one Sold out (with history, so the ledger is not empty).
+To start from nothing: `docker compose down -v` and then `docker compose up -d --build`.
+
+## Architecture
+
+```
+ Browser ──► frontend (React, Vite)  :5173
+                │  same-origin /api proxy (the session cookie stays first-party)
+                ▼
+            api (Express)  :4000 ───────────► payment-mock (Express + SQLite) :5000
+              │   │  ▲                              ▲
+              │   │  └── Swagger /docs              │ GET /charges/:key (unknown outcomes)
+              │   ▼                                 │
+              │  redis  (BullMQ schedules + login rate-limit counters ONLY)
+              ▼                                     │
+          postgres  ◄────────────────────────  worker (BullMQ)
+   (source of truth for ALL business data)     deal transitions 1s · hold expiry 5s · payment reconcile 5s
+```
+
+* **Live updates** reach the browser as Server-Sent Events (`GET /events`). PostgreSQL itself announces changes (`LISTEN/NOTIFY` from database triggers, sent only when a transaction commits), and each API instance listens on one dedicated connection and forwards to its own browsers. Redis is not involved.
+* The API and the worker never call each other. Both read and write PostgreSQL, so either one can crash without losing state.
+* Nothing business-critical lives in process memory. Stock, limits, idempotency keys, sessions and payment state are all in PostgreSQL and protected by locks and constraints, so any number of API instances behave the same (proved by `tests/twoInstances.test.js`).
+
+### How each guarantee is enforced
+
+| Problem from the brief | Mechanism | Where | Proved by |
+|---|---|---|---|
+| Overselling | one atomic conditional `UPDATE ... WHERE available_stock >= q`, plus `CHECK (available + held + sold = total)` and `CHECK` stock `>= 0` | `src/sql/stock.sql.js`, migration 2 | `concurrency.test.js`, `loadgen.js` |
+| Customer limit under parallel requests | `pg_advisory_xact_lock(deal, user)` then a count of ACTIVE_HOLD + PAYMENT_PENDING + CONFIRMED in the same transaction | `reservationService` | `concurrency.test.js` (6 parallel requests, limit 2) |
+| Duplicate requests | `Idempotency-Key` header, `UNIQUE(user, endpoint, key)`, request hash, stored response replay | `idempotencyService` | `reservations.test.js`, `payments.test.js`, `twoInstances.test.js` |
+| Payment arrives as the hold expires | pay, expiry, cancel and result processing all lock the same reservation row and read `clock_timestamp()` after the lock; exactly one wins | `paymentService`, `paymentResultService` | `payments.test.js` (both orders) |
+| Unreliable payments | two short transactions around the HTTP call; a timeout is "unknown", never a decline; worker polls the mock; abandon only after the mock confirms a cancel; late approval is refunded | `paymentService`, `paymentReconcileService` | `payments.test.js`, `worker.test.js` |
+| A freed unit must go to the next person in line, never to a stranger | the hand-over to the waitlist runs inside the same transaction that frees the unit (cancel, expiry, decline); the unit becomes public only when nobody is waiting | `waitlistHandoff`, `reservationService.releaseHold` | `waitlistOffers.test.js` |
+| Private events must stay private | every event row names its user; the hub sends it only to that user's streams, on every API instance, and drops the `user_id` before sending | `src/realtime/hub.js` | `events.test.js`, `twoInstancesRealtime.test.js` |
+| Stock history | append-only ledger (DB trigger blocks UPDATE and DELETE) and a reconciliation report | `ledgerService`, `domain/reconciliation.js` | `ledger`, `reconciliation` and `db-constraints` tests |
+
+## Project layout
+
+```
+backend/src/    config  controllers  domain (state machines, payment rules, analytics maths)  policies (ALL authorization)
+                services  sql (raw SQL for the critical operations)  worker (BullMQ jobs)  realtime (SSE hub)  openapi  validation
+backend/migrations, seeders, tests, scripts/loadgen.js
+payment-mock/   independent service + SQLite + its own tests
+frontend/src/   pages (customer and staff)  components  context  lib
+docs/           design-change note
+```
 
 ## Services (docker compose up)
 
@@ -21,8 +93,10 @@ Flash-deal reservation platform: limited stock goes live at an exact time, custo
 ## Running the tests
 
 ```powershell
-docker compose exec api npm test                 # API + worker logic against real PostgreSQL, Redis and the real payment mock
-docker compose exec payment-mock npm test        # the payment mock's own tests
+docker compose exec api npm test                 # 282 tests: API, worker, constraints, concurrency, waitlist, real-time, analytics, two API instances, OpenAPI coverage
+docker compose exec frontend npm test            # 17 tests: the browser's live-update client and the analytics date maths
+docker compose exec payment-mock npm test        # 19 tests: the payment mock itself
+docker compose exec api node scripts/loadgen.js  # the 1,000-customer load test (about 90 seconds)
 ```
 
 ## Decisions and trade-offs (read this before the code)
@@ -91,6 +165,32 @@ Both pay and expiry lock the same reservation row, and the clock is PostgreSQL's
   work from PostgreSQL, so losing Redis loses no business data, and the worker re-registers its
   schedules at every start.
 
+### 6. Waitlist (Should): an offer is a real reservation
+
+* When a deal is sold out, a customer can join a first-come, first-served queue (one entry = one unit, ordered by entry id).
+* When a unit is freed (cancel, expiry, declined offer), the **same transaction** gives it to the first eligible waiter as a reservation in status `OFFERED` for `WAITLIST_OFFER_MINUTES` (default 5). The unit stays "held" during that time, so the stock invariant and the ledger need no special case.
+* The waiter can accept (the offer becomes a normal hold with the deal's hold time, then pay as usual) or decline. If they decline or the window runs out, the same unit goes to the next waiter; if nobody is left it becomes public and the deal can go LIVE again.
+* A customer who misses or declines leaves the queue. Joining again puts them at the end.
+* Notifications are **in-app only** (a bell with a list and a live toast). The brief allows Mailpit as an option; it would have been a seventh container, so it was left out on purpose.
+* Accepting an offer on a deal that has already ended is refused (`409 DEAL_NOT_LIVE`). Ordinary holds can still be paid until their expiry even if the deal ended (unchanged from the Must part).
+
+### 7. Real-time updates (Should): SSE over PostgreSQL LISTEN/NOTIFY
+
+* Why SSE and not WebSockets: the browser only listens, and SSE reconnects by itself and works with the session cookie.
+* Why not Redis pub/sub: PostgreSQL is the source of truth, and database triggers announce a change only when its transaction **commits**, so a rolled-back reservation can never be announced. It also keeps Redis limited to BullMQ and login counters.
+* Events are hints. A page patches stock and status at once from the public `deal` event and then re-reads through the normal, permission-checked API, at most about once per second per page (with a random delay, so 1,000 browsers do not ask at the same instant).
+* While the stream is connected the pages do **not** poll. While it is down, pages fall back to a slow 30 s poll and reload once when the stream returns (`resync`).
+* Draft deals are never announced. Private events (my reservation, my waitlist place, my notification) go only to that user, also across API instances. A deactivated or logged-out user's streams are closed within one heartbeat.
+* Graceful shutdown tells browsers to reconnect (`bye: server_shutdown`).
+
+### 8. Staff analytics (Should)
+
+* `GET /analytics/deals` (summary and one row per deal) and `GET /deals/:id/analytics`, with `from` and `to` (the range is `[from, to)`). Admin sees everything, a Deal Manager only their own deals.
+* The deal list is filtered by go-live time. Inside a deal, each rate is filtered by the date of its own events (reservation, payment or waitlist-join date). Time to sell out is not filtered. Every response carries a `basis` text that the UI shows.
+* Formulas: conversion = confirmed / (confirmed + cancelled + expired). Expired-hold rate = expired / the same total. Payment attempt failure rate = (declined + abandoned) / (approved + declined + abandoned + refunded); a retry is a separate attempt and pending attempts are not counted yet. Waitlist conversion = accepted / (accepted + missed). Time to sell out = first ledger entry after which no unit is available, minus go-live.
+* A "hold" is a reservation that was ever `ACTIVE_HOLD`. A waitlist offer nobody took never became a hold, so it is not counted as an expired or cancelled hold.
+* A rate with nothing to divide by is `null` and shown as a dash, never as 0%. Totals are computed from summed counts, not by averaging percentages.
+
 ## The worker (background jobs)
 
 The worker is a separate Node.js process (same `backend/` code, different command). It runs three
@@ -100,7 +200,7 @@ right now?" and does it. Nothing is remembered in memory or Redis.
 | Job | Every | What it does |
 |---|---|---|
 | `deal-transitions` | 1 s | SCHEDULED -> LIVE at go-live time, LIVE/SOLD_OUT -> ENDED at end time |
-| `hold-expiry` | 5 s | ACTIVE_HOLD past `expires_at` -> EXPIRED, units back to stock |
+| `hold-expiry` | 5 s | ACTIVE_HOLD (or an unanswered waitlist OFFERED) past `expires_at` -> EXPIRED; the unit goes to the next waiter or back to stock |
 | `payment-reconcile` | 5 s | asks the payment provider about every PENDING payment and finishes it |
 
 How it survives problems:
@@ -138,9 +238,30 @@ docker compose exec postgres psql -U dealdrop -d dealdrop -c "SELECT id, status 
 docker compose exec postgres psql -U dealdrop -d dealdrop -c "SELECT entry_type FROM ledger_entries WHERE reservation_id = $id ORDER BY id"   # reserve, expire (once)
 ```
 
-## Known limitations (so far)
-* The permanently-unreachable-mock case needs a human (see decision 2).
-* The payment-mock is a test double: no authentication, no real card validation (Luhn is not checked).
+## Known limitations
+
+* **Could items are not built:** virtual waiting room, nginx with two API containers, per-IP and multi-account abuse protection. None of it is claimed here.
+* **One live stream per browser tab.** Browsers allow about 6 simultaneous HTTP/1.1 connections per site, so many tabs can starve normal requests. At most 5 streams per user are kept (the oldest is closed and does not reconnect); that tab falls back to a 30 s refresh. HTTP/2 behind a proxy would remove the limit.
+* **Notifications are in-app only** (no email).
+* **Analytics are computed live from the tables** on every request (fine for this scale; a busy system would pre-aggregate). The deal list is not paged inside the database, only in the response.
+* **No test kills the API process in the middle of a payment.** The design document planned a test-only fault-injection hook for that. It was not built. The same recovery path (the worker finishing a charge the API never saw the answer to) is tested with the silent card (API times out, worker confirms), an unreachable mock, and parallel or crashed workers.
+* **The two-instance test uses two API processes on one machine** (the design document's own wording), not two containers behind a load balancer.
+* **A mock that stays unreachable forever needs a human** (decision 2): units stay held rather than being released on a guess.
+* **The payment mock is a test double:** no authentication, no Luhn check, no real card handling. The full card number goes to the mock over plain HTTP inside the compose network, and is never stored or logged by DealDrop.
+* **Idempotency records are never cleaned up.** Fine for this scope; production would expire them.
+* **Reservation and ledger tables only grow.** No archiving.
+* **Login is rate-limited per IP and email only**; there is no CAPTCHA, lockout email or password reset flow.
+* **The frontend has automated tests only for its pure logic** (live-update client, analytics date maths). The screens themselves were checked in a real browser and by hand; no Playwright tests.
+* **A deal can go live up to about one second after its go-live time** (the worker sweeps every second). Requests in that gap get `DEAL_NOT_LIVE`.
+* **Cookies are `Secure` only when `SESSION_COOKIE_SECURE=true`**, because local Docker runs over plain HTTP.
+
+## What I would do with more time
+
+1. The Could items: virtual waiting room, abuse protection.
+2. nginx in front of two API containers, and re-running the load test through it.
+3. The API-crash-during-payment test with a fault-injection hook.
+4. Browser tests (Playwright) for the reserve, pay and decline flows.
+5. Expiry of old idempotency keys, ledger archiving, and metrics (Prometheus) next to the structured logs.
 
 ## Frontend (customer UI)
 
@@ -152,6 +273,7 @@ React + Vite, no UI or router library. Open http://localhost:5173.
 - A `202` from Pay shows "Confirming your payment" and polls the reservation. It is never shown as a failure.
 - Frontend route guards only choose what to display. The API enforces all permissions.
 - Staff screens live under `/staff` (see below).
+- A small pill in the top bar shows **Live / Reconnecting / Offline** for the real-time stream. Customers also get a notification bell (waitlist offers) and a waitlist panel on sold-out deals.
 
 ### Staff area
 
@@ -163,6 +285,7 @@ React + Vite, no UI or router library. Open http://localhost:5173.
 | Deal detail: stock counters, ledger, reservations | any deal | own deals only (other deals are view-only) |
 | Reservations | all | on own deals |
 | Reconciliation report | all deals | own deals |
+| Analytics (date range, per deal and totals) and a deal's Analytics tab | all deals | own deals |
 | Users: add staff, change role, deactivate / reactivate | yes | no (Admins-only page) |
 
 Edit is offered only while a deal is Draft or Upcoming, because live stock is immutable (see decisions above). Buttons are hidden or disabled by role, ownership and state, but the API enforces every rule again and the UI shows the server's message if it refuses.
@@ -227,3 +350,41 @@ With `LOAD_PAYMENTS=auto` the script tries random mode first and falls back to t
 - The load accounts stay in your development database. `docker compose down -v` resets everything.
 - The load test and the API share one machine, so absolute timings depend on your computer. The guarantees do not.
 - The script is itself tested without a database (`backend/tests/loadScript.test.js`): it must report PASS against a correct fake and FAIL against a fake with an overselling bug.
+
+
+## Requirement status (against the brief)
+
+| Requirement | Priority | Status | Evidence |
+|---|---|---|---|
+| Authentication (bcrypt, sessions, logout revokes, rate limit, deactivation is immediate, seed per role) | Must | done, tested | `auth.test.js`, `users.test.js`, `twoInstances.test.js` |
+| Authorization in one policy layer; role, owner and state checks; 403 or 404 | Must | done, tested | `policies.test.js` and the per-feature tests |
+| Deal management and lifecycle | Must | done, tested | `dealStateMachine`, `deals`, `worker` tests |
+| Reservations: limit, holds, expiry by the worker, concurrency | Must | done, tested | `concurrency.test.js`, `loadgen.js` |
+| Idempotency on reserve and pay | Must | done, tested | reservation, payment and two-instance tests |
+| Payment mock (own service, own store, idempotent, env-configurable) | Must | done, tested | `payment-mock` tests (19) |
+| Payment handling: decline, timeout, pending, late approval, refund | Must | done, tested | `payments.test.js`, `worker.test.js` |
+| Stock ledger (append-only) and reconciliation report | Must | done, tested | `db-constraints`, `reconciliation`, `ledger` tests |
+| Customer experience and staff UI | Must | done, checked by hand | Batches 8 and 9 |
+| Separate API, worker, mock and frontend; `docker compose up` | Must | done | `docker-compose.yml` |
+| Seed data (roles, 50 customers, 3 deals) | Must | done, tested | `db-constraints.test.js` |
+| Load script (1,000 customers, 50 units, double submits, retries) | Must | done, run | `scripts/loadgen.js` (PASS twice on the development machine) |
+| OpenAPI for every endpoint | Must | done, tested | `openapiCoverage.test.js` |
+| Tests for concurrency, idempotency, expiry, state machine, authorization | Must | done | 282 passing (API) |
+| `/health`, structured logs, env configuration, no committed secrets | Must | done | `.env.example`, `.gitignore` |
+| Waitlist: FIFO, exclusive offer window, in-app notifications | Should | done, tested | `waitlist`, `waitlistRules`, `waitlistOffers`, `notifications` tests |
+| Real-time updates (SSE): stock, countdown refresh, waitlist offers | Should | done, tested | `realtimeHub`, `events`, `twoInstancesRealtime` tests, frontend `realtimeClient` test; the browser screens were checked by hand |
+| Staff analytics with date range | Should | done, tested | `analyticsDomain`, `analytics` tests, frontend `analytics` test; the screens were checked by hand |
+| Waiting room, two API containers behind nginx, abuse protection | Could | **not built** | the API is stateless, so two processes already work (tested, including live events across two instances) |
+
+## Demo walkthrough (follows the brief's demo checklist)
+
+1. **Roles.** Log in as each demo account. As a customer, open a reservation id that is not yours in the browser address bar (`/reservations/<id>`): you get "not found". Staff cannot reserve or pay. A Deal Manager does not see the Users tab and cannot open another manager's ledger.
+2. **Create, schedule, go live.** As Admin: Deals, New deal, set the go-live time two minutes ahead, Create draft, Schedule. Watch the status flip to Live by itself.
+3. **Load test.** `docker compose exec api node scripts/loadgen.js`. Look for `Oversell count: 0`, `Customer-limit breach count: 0`, `RESULT: PASS`.
+4. **Reconciliation.** Staff, Reconciliation: every deal reads Balanced, including the load-test deal.
+5. **Expiry.** Reserve one unit as a customer and wait for the hold to run out (the load deal uses 1 minute; seeded deals 10). The units return to stock and a sold-out deal goes Live again.
+6. **Declines and timeouts.** At checkout use `4000 0000 0000 0002` (declined: units stay held, retry works) and `4000 0000 0000 0119` (silent: "confirming your payment", then confirmed). Stock never moves wrongly: check the Ledger tab.
+7. **Same request twice.** Swagger UI, `POST /deals/{id}/reservations`, run it twice with the same `Idempotency-Key`: one reservation, the second answer carries `Idempotent-Replayed: true`.
+8. **Waitlist and live updates (Should).** Open a sold-out deal as customer A and join the waitlist. In a second browser (or a private window) log in as customer B, who holds a unit of that deal, and cancel it: A's bell shows the offer at once (no refresh) and the offer card counts down 5 minutes. Accept, then pay. Let a second offer run out instead: it moves to the next person. Stock numbers on the Deals page change in both windows without reloading.
+9. **Analytics (Should).** Staff, Analytics: pick a date range, read conversion, expired-hold, payment-failure and waitlist rates (a dash means "no data yet"), open "How these numbers are measured", then open a deal and its Analytics tab.
+10. **Follow-up questions.** Worker crash: the crash drill above. Two API servers: `docker compose exec api npm test` includes `tests/twoInstances.test.js`. A new requirement on the spot: the state machines are in `src/domain/` and all permissions are in `src/policies/index.js`.

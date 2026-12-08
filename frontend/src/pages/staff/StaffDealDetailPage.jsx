@@ -9,6 +9,7 @@ import { get, post } from '../../lib/api.js';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
 import { friendlyError } from '../../lib/messages.js';
 import { Link } from '../../lib/router.jsx';
+import { DealAnalyticsPanel } from '../../components/AnalyticsParts.jsx';
 import { canManageDeal, deltaClass, ENTRY_TYPES, isEditableStatus, RESERVATION_STATUSES, signed } from '../../lib/staff.js';
 import { useFetch } from '../../lib/useFetch.js';
 import { ReconciliationSummary } from './ReconciliationPage.jsx';
@@ -187,8 +188,11 @@ export function StaffDealDetailPage({ id }) {
           <div className="tabs-scroll"><div className="tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'ledger'} className={`tab ${tab === 'ledger' ? 'tab-active' : ''}`} onClick={() => setTab('ledger')}>Ledger</button>
             <button type="button" role="tab" aria-selected={tab === 'reservations'} className={`tab ${tab === 'reservations' ? 'tab-active' : ''}`} onClick={() => setTab('reservations')}>Reservations</button>
+            <button type="button" role="tab" aria-selected={tab === 'analytics'} className={`tab ${tab === 'analytics' ? 'tab-active' : ''}`} onClick={() => setTab('analytics')}>Analytics</button>
           </div></div>
-          {tab === 'ledger' ? <LedgerTab dealId={id} /> : <ReservationsTab dealId={id} />}
+          {tab === 'ledger' && <LedgerTab dealId={id} />}
+          {tab === 'reservations' && <ReservationsTab dealId={id} />}
+          {tab === 'analytics' && <DealAnalyticsPanel dealId={id} />}
         </>
       ) : null}
 

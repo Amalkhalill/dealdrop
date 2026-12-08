@@ -8,6 +8,7 @@ import { DealDetailPage } from './pages/DealDetailPage.jsx';
 import { DealsPage } from './pages/DealsPage.jsx';
 import { ReservationDetailPage } from './pages/ReservationDetailPage.jsx';
 import { ReservationsPage } from './pages/ReservationsPage.jsx';
+import { AnalyticsPage } from './pages/staff/AnalyticsPage.jsx';
 import { DealFormPage } from './pages/staff/DealFormPage.jsx';
 import { ReconciliationPage } from './pages/staff/ReconciliationPage.jsx';
 import { StaffDashboard } from './pages/staff/StaffDashboard.jsx';
@@ -34,6 +35,7 @@ const ROUTES = [
   { path: '/staff/deals/:id', access: 'staff', render: (p) => <StaffDealDetailPage key={p.id} id={p.id} /> },
   { path: '/staff/deals/:id/edit', access: 'staff', render: (p) => <DealFormPage key={p.id} id={p.id} /> },
   { path: '/staff/reservations', access: 'staff', render: () => <StaffReservationsPage /> },
+  { path: '/staff/analytics', access: 'staff', render: () => <AnalyticsPage /> },
   { path: '/staff/reconciliation', access: 'staff', render: () => <ReconciliationPage /> },
   { path: '/staff/users', access: 'admin', render: () => <UsersPage /> },
 ];

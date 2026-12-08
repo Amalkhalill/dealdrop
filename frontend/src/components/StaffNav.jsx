@@ -7,6 +7,7 @@ export function StaffNav({ role }) {
     { to: '/staff', label: 'Dashboard', exact: true },
     { to: '/staff/deals', label: 'Deals' },
     { to: '/staff/reservations', label: 'Reservations' },
+    { to: '/staff/analytics', label: 'Analytics' },
     { to: '/staff/reconciliation', label: 'Reconciliation' },
   ];
   if (role === 'admin') items.push({ to: '/staff/users', label: 'Users' });
