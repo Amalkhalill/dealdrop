@@ -11,5 +11,6 @@ router.use(require('./waitlist'));
 router.use(require('./notifications'));
 router.use(require('./events'));
 router.use(require('./ledger'));
+router.use(require('./analytics'));
 
 module.exports = router;

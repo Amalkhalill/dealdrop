@@ -9,6 +9,7 @@ const reservations = require('./reservations');
 const waitlist = require('./waitlist');
 const notifications = require('./notifications');
 const events = require('./events');
+const analytics = require('./analytics');
 
 // The OpenAPI document. Every batch that adds endpoints adds a file here and lists it below.
 const spec = {
@@ -32,10 +33,11 @@ const spec = {
     { name: 'Realtime' },
     { name: 'Payments' },
     { name: 'Ledger' },
+    { name: 'Analytics' },
   ],
   components: {
     securitySchemes: { cookieAuth: { type: 'apiKey', in: 'cookie', name: env.sessionCookieName } },
-    schemas: { ...common.schemas, ...deals.schemas, ...reservations.schemas, ...waitlist.schemas, ...notifications.schemas },
+    schemas: { ...common.schemas, ...deals.schemas, ...reservations.schemas, ...waitlist.schemas, ...notifications.schemas, ...analytics.schemas },
     responses: common.responses,
   },
   paths: {
@@ -56,6 +58,7 @@ const spec = {
     ...waitlist.paths,
     ...notifications.paths,
     ...events.paths,
+    ...analytics.paths,
   },
 };
 
