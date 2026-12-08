@@ -7,6 +7,7 @@
 
 const { QueryTypes } = require('sequelize');
 const { sequelize } = require('../src/db/sequelize');
+const { describe, KIND } = require('../src/domain/notificationMessages');
 
 const SQL = {
   // Joins to the SAME deal go through here one at a time (key = deal id, 0; customer locks use
@@ -139,11 +140,18 @@ const SQL = {
 
   // Worker sweep: nobody is left waiting on a deal that has ended.
   closeWaitingOfEndedDeals: `
-    UPDATE waitlist_entries w
-       SET status = 'CLOSED', close_reason = 'deal_ended', resolved_at = clock_timestamp()
-      FROM deals d
-     WHERE d.id = w.deal_id AND d.status = 'ENDED' AND w.status = 'WAITING'
-    RETURNING w.id`,
+    WITH closed AS (
+      UPDATE waitlist_entries w
+         SET status = 'CLOSED', close_reason = 'deal_ended', resolved_at = clock_timestamp()
+        FROM deals d
+       WHERE d.id = w.deal_id AND d.status = 'ENDED' AND w.status = 'WAITING'
+      RETURNING w.id, w.user_id, w.deal_id
+    ), told AS (
+      INSERT INTO notifications (user_id, kind, deal_id, title, body)
+      SELECT c.user_id, 'WAITLIST_CLOSED', c.deal_id, $1::text, replace($2::text, '{deal}', d.title)
+        FROM closed c JOIN deals d ON d.id = c.deal_id
+    )
+    SELECT id FROM closed`,
 };
 
 const run = (sql, bind, transaction) => sequelize.query(sql, { bind, transaction, type: QueryTypes.SELECT });
@@ -235,7 +243,9 @@ async function dealWindow(transaction, dealId) {
 }
 
 async function closeWaitingOfEndedDeals() {
-  return run(SQL.closeWaitingOfEndedDeals, [], undefined);
+  const { title, body } = describe(KIND.WAITLIST_CLOSED);
+  // One statement: the entries are closed and the customers are told, or neither happens.
+  return run(SQL.closeWaitingOfEndedDeals, [title, body], undefined);
 }
 
 async function myActiveEntry(dealId, userId) {

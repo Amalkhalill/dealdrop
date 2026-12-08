@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useRouter } from '../lib/router.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Button, Icon } from './ui.jsx';
+import { NotificationBell } from './NotificationBell.jsx';
 
 const ROLE_LABEL = { admin: 'Admin', deal_manager: 'Deal manager', customer: 'Customer' };
 
@@ -37,6 +38,7 @@ export function Layout({ children }) {
                   <Button variant="secondary" size="sm" onClick={logout}>Log out</Button>
                 </div>
               </nav>
+              {user.role === 'customer' && <NotificationBell />}
               <div className="nav-user">
                 <div className="avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</div>
                 <div className="nav-user-text">

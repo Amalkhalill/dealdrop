@@ -21,6 +21,8 @@ const PATHS = {
   book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M9 7h6M9 11h6',
   scale: 'M12 3v18M5 7h14M5 7l-3 8a3 3 0 0 0 6 0zM19 7l-3 8a3 3 0 0 0 6 0zM8 21h8',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4-4',
+  bell: 'M6 9a6 6 0 0 1 12 0c0 6 2 7.5 2 7.5H4S6 15 6 9zM10 20a2 2 0 0 0 4 0',
+  hourglass: 'M6 3h12M6 21h12M8 3v3a4 4 0 0 0 1.6 3.2L12 12l2.4-2.8A4 4 0 0 0 16 6V3M8 21v-3a4 4 0 0 1 1.6-3.2L12 12l2.4 2.8A4 4 0 0 1 16 18v3',
 };
 
 export function Icon({ name, size = 18, className = '' }) {
@@ -87,6 +89,7 @@ const DEAL = {
 const RESERVATION = {
   ACTIVE_HOLD: ['On hold', 'info'], PAYMENT_PENDING: ['Payment processing', 'warning'],
   CONFIRMED: ['Confirmed', 'success'], CANCELLED: ['Cancelled', 'neutral'], EXPIRED: ['Expired', 'danger'],
+  OFFERED: ['Waitlist offer', 'info'],
 };
 const PAYMENT = {
   PENDING: ['Processing', 'warning'], APPROVED: ['Approved', 'success'], DECLINED: ['Declined', 'danger'],

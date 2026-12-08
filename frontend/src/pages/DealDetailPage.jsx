@@ -8,9 +8,10 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Countdown, CountdownBoxes } from '../components/Countdown.jsx';
 import { DealImage } from '../components/DealCard.jsx';
+import { WaitlistPanel } from '../components/WaitlistPanel.jsx';
 import { Alert, Button, DealBadge, EmptyState, Icon, LoadingBlock, ProgressBar } from '../components/ui.jsx';
 
-const COUNTED = ['ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED']; // what the per-customer limit counts
+const COUNTED = ['ACTIVE_HOLD', 'PAYMENT_PENDING', 'CONFIRMED', 'OFFERED']; // what the per-customer limit counts
 
 export function DealDetailPage({ id }) {
   const { user } = useAuth();
@@ -144,10 +145,16 @@ export function DealDetailPage({ id }) {
             </>
           )}
 
-          {deal.status === 'SOLD_OUT' && (
+          {deal.status === 'SOLD_OUT' && isCustomer && counted < deal.per_customer_limit && (
+            <WaitlistPanel deal={deal} onChanged={() => { dealQ.reload(); mineQ.reload(); }} />
+          )}
+          {deal.status === 'SOLD_OUT' && isCustomer && counted >= deal.per_customer_limit && (
             <Alert kind="warning" title="Sold out">
-              Every unit is reserved. If someone's hold expires the units return to stock, and this page updates by itself.
+              Every unit is reserved, and you already have {plural(counted, 'unit')} of this deal (limit {deal.per_customer_limit}). <Link to="/reservations">View my reservations</Link>
             </Alert>
+          )}
+          {deal.status === 'SOLD_OUT' && !isCustomer && (
+            <Alert kind="warning" title="Sold out">Every unit is reserved. Customers can join the waitlist.</Alert>
           )}
           {deal.status === 'ENDED' && <Alert kind="info" title="This deal has ended">It ended on {formatDateTime(deal.ends_at)}. <Link to="/deals">See live deals</Link></Alert>}
         </aside>

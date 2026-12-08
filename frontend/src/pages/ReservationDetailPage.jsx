@@ -7,12 +7,17 @@ import { msUntil, useNow } from '../lib/clock.js';
 import { Link, useRouter } from '../lib/router.jsx';
 import { CancelDialog } from '../components/CancelDialog.jsx';
 import { Countdown, HoldBar } from '../components/Countdown.jsx';
+import { OfferCard } from '../components/OfferCard.jsx';
 import { DealImage } from '../components/DealCard.jsx';
 import { Alert, Button, EmptyState, Icon, LoadingBlock, PaymentBadge, ReservationBadge } from '../components/ui.jsx';
 
 // One line of the status history, in words a customer understands.
 function eventLabel(e) {
   if (e.from_status === 'PAYMENT_PENDING' && e.to_status === 'ACTIVE_HOLD') return 'Payment declined, your hold continues';
+  if (e.from_status === 'OFFERED' && e.to_status === 'ACTIVE_HOLD') return 'You accepted the waitlist offer';
+  if (e.from_status === 'OFFERED' && e.to_status === 'CANCELLED') return 'You declined the waitlist offer';
+  if (e.from_status === 'OFFERED' && e.to_status === 'EXPIRED') return 'The waitlist offer ran out of time';
+  if (e.to_status === 'OFFERED') return 'A released unit was offered to you from the waitlist';
   switch (e.to_status) {
     case 'ACTIVE_HOLD': return 'Units reserved and held for you';
     case 'PAYMENT_PENDING': return 'Payment started';
@@ -39,6 +44,7 @@ export function ReservationDetailPage({ id }) {
   const r = data.reservation;
   const total = Number(r.deal.deal_price) * r.quantity;
   const timeUp = r.status === 'ACTIVE_HOLD' && msUntil(r.expires_at, now) <= 0;
+  const offerOver = r.status === 'OFFERED' && msUntil(r.expires_at, now) <= 0;
 
   return (
     <>
@@ -54,6 +60,10 @@ export function ReservationDetailPage({ id }) {
             </div>
           </div>
 
+          {r.status === 'OFFERED' && !offerOver && (
+            <OfferCard reservationId={r.id} expiresAt={r.expires_at} dealTitle={r.deal.title} holdMinutes={r.deal.hold_minutes} onChanged={reload} />
+          )}
+          {offerOver && <Alert kind="warning" title="Offer time is up">The offer ran out of time. The unit moves to the next customer.</Alert>}
           {r.status === 'ACTIVE_HOLD' && !timeUp && (
             <Alert kind="info" title="Your units are on hold">Pay before the timer ends. If you do nothing, the units return to stock automatically.</Alert>
           )}
@@ -64,7 +74,7 @@ export function ReservationDetailPage({ id }) {
             </Alert>
           )}
           {r.status === 'CONFIRMED' && <Alert kind="success" title="Order confirmed">Payment received. {plural(r.quantity, 'unit')} of {r.deal.title} {r.quantity === 1 ? 'is' : 'are'} yours.</Alert>}
-          {r.status === 'CANCELLED' && <Alert kind="info" title="Hold cancelled">You cancelled this hold. The units went back to stock.</Alert>}
+          {r.status === 'CANCELLED' && <Alert kind="info" title="Hold cancelled">This reservation was cancelled. The units were released.</Alert>}
           {r.status === 'EXPIRED' && (
             <Alert kind="warning" title="Hold expired" action={<Link to={`/deals/${r.deal.id}`} className="btn btn-secondary btn-sm"><span>View deal</span></Link>}>
               The hold ran out before payment finished, so the units went back to stock.

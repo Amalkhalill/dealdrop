@@ -12,6 +12,8 @@ const { withRetry } = require('../db/retry');
 const { databaseNow } = require('../db/clock');
 const stock = require('../../sql/stock.sql');
 const waitlist = require('../../sql/waitlist.sql');
+const notifications = require('../../sql/notifications.sql');
+const { KIND } = require('../domain/notificationMessages');
 const { handOverReleasedUnits } = require('./waitlistHandoff');
 const idempotency = require('./idempotencyService');
 
@@ -129,6 +131,9 @@ async function releaseHold(transaction, reservation, { toStatus, entryType, reas
   // A declined or missed offer ends the customer's turn: they leave the queue (they may join again, at the end).
   if (reservation.status === R.OFFERED) {
     await waitlist.resolveByOffer(transaction, reservation.id, WAITLIST_STATUS.MISSED);
+    if (toStatus === R.EXPIRED) {
+      await notifications.notify(transaction, { userId: reservation.user_id, kind: KIND.OFFER_EXPIRED, dealId: reservation.deal_id, reservationId: reservation.id });
+    }
   }
 
   await stock.insertLedger(transaction, {

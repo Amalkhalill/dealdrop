@@ -7,6 +7,10 @@ export function friendlyError(err) {
     case 'INSUFFICIENT_STOCK': return `Only ${d.available ?? 'a few'} unit(s) left. Try a smaller quantity.`;
     case 'LIMIT_REACHED': return `Limit reached. You can hold at most ${d.limit ?? 'the allowed number of'} unit(s) of this deal${d.already_reserved ? ` (you already have ${d.already_reserved})` : ''}.`;
     case 'DEAL_NOT_LIVE': return 'This deal is not live right now.';
+    case 'STOCK_AVAILABLE': return 'Units are available again. Reserve one instead of waiting.';
+    case 'ALREADY_WAITLISTED': return 'You are already on the waitlist for this deal.';
+    case 'OFFER_EXPIRED': return 'This offer ran out of time. The unit went to the next customer in line. You can join the waitlist again.';
+    case 'INVALID_STATE': return 'This changed in the meantime. The page has been refreshed.';
     case 'HOLD_EXPIRED': return 'Your hold has expired and the units went back to stock.';
     case 'IDEMPOTENCY_IN_PROGRESS': return 'This request is still being processed. Please wait a moment.';
     case 'IDEMPOTENCY_CONFLICT': return 'This request clashed with an earlier one. Please try again.';

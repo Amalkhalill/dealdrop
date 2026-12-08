@@ -279,6 +279,9 @@ a.deal-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); t
 }
 @media (max-width: 760px) {
   .menu-toggle { display: grid; margin-left: auto; }
+  .bell-wrap ~ .menu-toggle { margin-left: 0; }
+  .bell-wrap { position: static; }
+  .bell-panel { left: 12px; right: 12px; top: 68px; position: fixed; width: auto; }
   .nav { display: none; position: absolute; top: 64px; left: 0; right: 0; flex-direction: column; background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 16px 16px; box-shadow: var(--shadow); }
   .nav-open { display: flex; }
   .nav-user { display: none; }
@@ -295,6 +298,42 @@ a.deal-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); t
   .tabs { overflow-x: auto; }
   .hold-time { font-size: 2.3rem; }
 }
+/* ---------- waitlist, offers, notifications ---------- */
+.waitlist-box { display: grid; gap: 12px; }
+.waitlist-box .alert { margin-bottom: 0; }
+.waitlist-place { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius-sm); background: var(--brand-50); }
+.waitlist-place div { display: flex; flex-direction: column; }
+.waitlist-rank { font-size: 1.9rem; font-weight: 800; color: var(--brand); line-height: 1; min-width: 2.2ch; }
+.offer-card { display: grid; gap: 14px; padding: 18px; border-radius: var(--radius); border: 2px solid var(--brand); background: linear-gradient(180deg, var(--brand-50), var(--surface)); margin-bottom: 16px; }
+.offer-head { display: flex; gap: 12px; align-items: flex-start; }
+.offer-head p { margin: 4px 0 0; color: var(--muted); font-size: .94rem; }
+.offer-icon { width: 38px; height: 38px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; flex: none; }
+.offer-clock { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.offer-time { font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--brand); }
+.offer-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.offer-actions .btn { flex: 1 1 140px; }
+.offer-row { padding: 14px 16px; display: grid; gap: 10px; }
+.offer-card-compact { margin-bottom: 0; }
+.bell-wrap { position: relative; margin-left: auto; }
+.bell-wrap + .nav-user { margin-left: 0; }
+.bell-btn { position: relative; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.bell-btn:hover { background: var(--surface-2); }
+.bell-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: .7rem; font-weight: 800; display: grid; place-items: center; }
+.bell-panel { position: absolute; right: 0; top: 48px; width: min(380px, calc(100vw - 24px)); max-height: 70vh; overflow-y: auto; z-index: 60; padding: 6px; box-shadow: var(--shadow-lg); }
+.bell-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; }
+.link-btn { background: none; border: 0; color: var(--brand); font-weight: 650; cursor: pointer; font-size: .88rem; }
+.link-btn:disabled { color: var(--muted); cursor: default; }
+.bell-empty { margin: 0; padding: 18px 12px; color: var(--muted); text-align: center; }
+.bell-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.bell-item { display: flex; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+.bell-item:hover { background: var(--surface-2); }
+.bell-item-unread { background: var(--brand-50); }
+.bell-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; flex: none; background: transparent; }
+.bell-item-unread .bell-dot { background: var(--brand); }
+.bell-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bell-text span { color: var(--muted); font-size: .88rem; }
+.bell-text small { color: var(--muted); }
+
 /* ---------- staff area ---------- */
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 8px 0 8px; }
 .stat-card { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; color: inherit; transition: transform .15s, box-shadow .15s; }

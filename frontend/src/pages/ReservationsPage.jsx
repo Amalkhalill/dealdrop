@@ -7,16 +7,18 @@ import { msUntil, useNow } from '../lib/clock.js';
 import { Link, useRouter } from '../lib/router.jsx';
 import { CancelDialog } from '../components/CancelDialog.jsx';
 import { Countdown } from '../components/Countdown.jsx';
+import { OfferCard } from '../components/OfferCard.jsx';
 import { DealImage } from '../components/DealCard.jsx';
 import { Alert, Button, EmptyState, Icon, LoadingBlock, PageHeader, ReservationBadge } from '../components/ui.jsx';
 
 const FILTERS = [
-  { key: '', label: 'All' }, { key: 'ACTIVE_HOLD', label: 'On hold' }, { key: 'PAYMENT_PENDING', label: 'Processing' },
+  { key: '', label: 'All' }, { key: 'ACTIVE_HOLD', label: 'On hold' }, { key: 'OFFERED', label: 'Offers' }, { key: 'PAYMENT_PENDING', label: 'Processing' },
   { key: 'CONFIRMED', label: 'Confirmed' }, { key: 'CANCELLED', label: 'Cancelled' }, { key: 'EXPIRED', label: 'Expired' },
 ];
 const PAGE_SIZE = 8;
 
 function ReservationRow({ r, onCancel, onTimeUp }) {
+  if (r.status === 'OFFERED') return <OfferRow r={r} onChanged={onTimeUp} />;
   const { navigate } = useRouter();
   const now = useNow();
   const timeUp = r.status === 'ACTIVE_HOLD' && msUntil(r.expires_at, now) <= 0;
@@ -51,6 +53,19 @@ function ReservationRow({ r, onCancel, onTimeUp }) {
         )}
         <Link to={`/reservations/${r.id}`} className="btn btn-ghost btn-sm"><span>Details</span></Link>
       </div>
+    </article>
+  );
+}
+
+// A waitlist offer is shown as its own card: the exclusive window is short, so the answer buttons come first.
+function OfferRow({ r, onChanged }) {
+  return (
+    <article className="card offer-row">
+      <div className="res-title">
+        <Link to={`/reservations/${r.id}`}><strong>{r.deal.title}</strong></Link>
+        <ReservationBadge status={r.status} />
+      </div>
+      <OfferCard compact reservationId={r.id} expiresAt={r.expires_at} dealTitle={r.deal.title} holdMinutes={r.deal.hold_minutes} onChanged={onChanged} />
     </article>
   );
 }

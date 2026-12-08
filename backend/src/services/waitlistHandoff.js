@@ -19,6 +19,8 @@ const env = require('../config/env');
 const { RESERVATION_STATUS: R, LEDGER_TYPE, ACTOR_TYPE, DEAL_STATUS } = require('../domain/constants');
 const stock = require('../../sql/stock.sql');
 const waitlist = require('../../sql/waitlist.sql');
+const notifications = require('../../sql/notifications.sql');
+const { KIND } = require('../domain/notificationMessages');
 
 // deal: the row returned by waitlist.lockDealForUpdate (already locked by this transaction).
 async function handOverReleasedUnits(transaction, deal, quantity) {
@@ -36,6 +38,7 @@ async function handOverReleasedUnits(transaction, deal, quantity) {
     const used = await stock.sumActiveQuantity(transaction, deal.id, waiter.user_id); // eslint-disable-line no-await-in-loop
     if (used + 1 > deal.per_customer_limit) {
       await waitlist.closeEntry(transaction, waiter.id, 'limit_reached'); // eslint-disable-line no-await-in-loop
+      await notifications.notify(transaction, { userId: waiter.user_id, kind: KIND.WAITLIST_CLOSED, dealId: deal.id }); // eslint-disable-line no-await-in-loop
       logger.info({ dealId: deal.id, entryId: waiter.id, userId: waiter.user_id }, 'waitlist entry closed: limit reached');
       continue; // eslint-disable-line no-continue
     }
@@ -57,6 +60,10 @@ async function handOverReleasedUnits(transaction, deal, quantity) {
       actorId: null,
       actorType: ACTOR_TYPE.SYSTEM,
       reason: 'Released unit offered to the next customer on the waitlist',
+    });
+    // The customer is told in the SAME transaction: the message exists if and only if the offer exists.
+    await notifications.notify(transaction, { // eslint-disable-line no-await-in-loop
+      userId: waiter.user_id, kind: KIND.OFFER_RECEIVED, dealId: deal.id, reservationId: offer.id, offerMinutes: env.waitlistOfferMinutes,
     });
     logger.info({ dealId: deal.id, entryId: waiter.id, userId: waiter.user_id, offerId: offer.id }, 'waitlist offer created');
     handedOver += 1;
